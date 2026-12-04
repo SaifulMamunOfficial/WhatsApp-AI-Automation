@@ -52,6 +52,23 @@ describe("completeCoexistenceOnboarding", () => {
     expect(await state()).toMatchObject({ historyStatus: "requested", contactsRequestId: "REQ", historyRequestId: "REQ" });
   });
 
+  it("accepts a ready-made token instead of a code, skips the code exchange, and keeps the Business App gate", async () => {
+    const api = fakeApi();
+    const token = "SYSTEM-USER-TOKEN-1234567890";
+    const r = await completeCoexistenceOnboarding(t.db, api, { token, wabaId: "1000", phoneNumberId: "5551234567" }, () => T0);
+    expect(r).toMatchObject({ ok: true, phoneNumberId: "5551234567" });
+    expect(api.exchangeCodeForToken).not.toHaveBeenCalled();
+    expect(api.subscribeApp).toHaveBeenCalledWith("1000", token);
+    const [ch] = await channels();
+    expect(decryptSecret(ch.accessTokenEncrypted!)).toBe(token);
+
+    await t.db.delete(schema.channels);
+    const notBiz = fakeApi({ getPhoneNumber: vi.fn().mockResolvedValue({ id: "5551234567", isOnBizApp: false, platformType: "CLOUD_API" }) });
+    expect(await completeCoexistenceOnboarding(t.db, notBiz, { token, wabaId: "1000" }, () => T0)).toMatchObject({ ok: false, code: "not_business_app" });
+    expect(notBiz.subscribeApp).not.toHaveBeenCalled();
+    expect(await channels()).toHaveLength(0);
+  });
+
   it("refuses a number that is not on the Business App and changes nothing", async () => {
     for (const isOnBizApp of [false, undefined]) {
       const api = fakeApi({ getPhoneNumber: vi.fn().mockResolvedValue({ id: "5551234567", isOnBizApp, platformType: "CLOUD_API" }) });

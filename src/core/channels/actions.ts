@@ -20,6 +20,12 @@ const connectSchema = z.object({
   phoneNumberId: z.string().regex(/^\d+$/).optional(),
 });
 
+const tokenConnectSchema = z.object({
+  token: z.string().min(20).max(4096),
+  wabaId: z.string().regex(/^\d+$/),
+  phoneNumberId: z.string().regex(/^\d+$/).optional(),
+});
+
 export type ConnectResult = OnboardingResult | { ok: false; code: "forbidden" | "not_configured"; error: string };
 
 export async function connectWhatsAppAction(raw: unknown): Promise<ConnectResult> {
@@ -35,6 +41,28 @@ export async function connectWhatsAppAction(raw: unknown): Promise<ConnectResult
   }
 
   const parsed = connectSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, code: "invalid_input", error: "অনবোর্ডিংয়ের তথ্য ভুল।" };
+
+  const result = await completeCoexistenceOnboarding(db, graphOnboardingApi({ appId, appSecret }), parsed.data);
+  revalidatePath("/settings/channels");
+  return result;
+}
+
+/**
+ * Connects a number that is already connected in Meta (coexistence done, WhatsApp account in our own portfolio)
+ * with a system-user token. Same safety gate as the signup path: the number must still live in the Business App.
+ */
+export async function connectWhatsAppWithTokenAction(raw: unknown): Promise<ConnectResult> {
+  await requireRole("admin");
+  if (!isRealChannelConnectAllowed()) {
+    return { ok: false, code: "forbidden", error: "আসল নম্বর সংযুক্ত করা বন্ধ আছে (ALLOW_REAL_CHANNEL_CONNECT)। এটা go-live ধাপে চালু করতে হয়।" };
+  }
+  const appId = process.env.META_APP_ID;
+  const appSecret = process.env.META_APP_SECRET;
+  if (!appId || !appSecret) {
+    return { ok: false, code: "not_configured", error: "META_APP_ID বা META_APP_SECRET সেট করা নেই।" };
+  }
+  const parsed = tokenConnectSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, code: "invalid_input", error: "অনবোর্ডিংয়ের তথ্য ভুল।" };
 
   const result = await completeCoexistenceOnboarding(db, graphOnboardingApi({ appId, appSecret }), parsed.data);

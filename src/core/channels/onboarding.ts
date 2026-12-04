@@ -39,8 +39,13 @@ export function graphOnboardingApi(
 }
 
 export interface OnboardingInput {
-  /** From FB.login: authResponse.code (valid for 30 seconds). */
-  code: string;
+  /** From FB.login: authResponse.code (valid for 30 seconds). Give this or `token`. */
+  code?: string;
+  /**
+   * A system-user token the admin generated in Business Settings. For a number that is already connected
+   * in Meta (Embedded Signup refuses a WhatsApp account that sits in the app owner's own portfolio).
+   */
+  token?: string;
   /** From the Embedded Signup session event. */
   wabaId: string;
   /** From the session event when present; otherwise looked up from the WABA. */
@@ -70,15 +75,16 @@ export async function completeCoexistenceOnboarding(
   now: () => Date = () => new Date(),
 ): Promise<OnboardingResult> {
   const code = input.code?.trim();
+  const givenToken = input.token?.trim();
   const wabaId = input.wabaId?.trim();
-  if (!code || !wabaId || !/^\d+$/.test(wabaId) || (input.phoneNumberId && !/^\d+$/.test(input.phoneNumberId))) {
+  if ((!code && !givenToken) || !wabaId || !/^\d+$/.test(wabaId) || (input.phoneNumberId && !/^\d+$/.test(input.phoneNumberId))) {
     return { ok: false, code: "invalid_input", error: "অনবোর্ডিংয়ের তথ্য অসম্পূর্ণ বা ভুল।" };
   }
 
   // 1. Business token. Do this first: the code dies after 30 seconds.
   let token: string;
   try {
-    token = await api.exchangeCodeForToken(code);
+    token = givenToken || (await api.exchangeCodeForToken(code as string));
   } catch (err) {
     return { ok: false, code: "token_exchange", error: `টোকেন আনা যায়নি: ${message(err)}` };
   }

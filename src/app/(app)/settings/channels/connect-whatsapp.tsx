@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { connectWhatsAppAction, type ConnectResult } from "@/core/channels/actions";
+import { connectWhatsAppAction, connectWhatsAppWithTokenAction, type ConnectResult } from "@/core/channels/actions";
 import { buttonClass } from "@/components/ui";
 import { loadFacebookSdk } from "@/lib/facebook-sdk";
 import { useI18n } from "@/lib/i18n/client";
@@ -39,6 +39,8 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string[] } | null>(null);
   const session = useRef<SessionInfo>({});
+  const [manualWaba, setManualWaba] = useState("");
+  const [manualToken, setManualToken] = useState("");
 
   useEffect(() => {
     // Only trust messages from Facebook.
@@ -122,6 +124,30 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
     }
   }
 
+  async function connectWithToken() {
+    setBusy(true);
+    setMessage(null);
+    let result: ConnectResult;
+    try {
+      result = await connectWhatsAppWithTokenAction({ token: manualToken.trim(), wabaId: manualWaba.trim() });
+    } catch {
+      setBusy(false);
+      setMessage({ kind: "error", text: [t("সার্ভারে সমস্যা হয়েছে।")] });
+      return;
+    }
+    setBusy(false);
+    if (result.ok) {
+      setManualToken("");
+      setConfirmed(false);
+      setMessage({
+        kind: "ok",
+        text: [t("সংযুক্ত হয়েছে: {name}", { name: result.displayPhone ?? result.phoneNumberId }), t("Bot বন্ধ আছে। কন্টাক্ট ও chat history আসতে কিছুক্ষণ লাগতে পারে।"), ...result.warnings.map((w) => t(w))],
+      });
+    } else {
+      setMessage({ kind: "error", text: [t(result.error)] });
+    }
+  }
+
   return (
     <div className="space-y-3">
       <label className="flex items-start gap-2 text-sm">
@@ -139,6 +165,37 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
         {busy ? t("অপেক্ষা করুন…") : t("WhatsApp নম্বর সংযুক্ত করুন")}
       </button>
       {!sdkReady && <p className="text-xs text-muted">{t("Facebook SDK লোড হচ্ছে…")}</p>}
+      <details className="rounded border border-border px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium">{t("নম্বর Meta-তে আগেই যুক্ত হয়ে থাকলে (token দিয়ে)")}</summary>
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-muted">{t("WhatsApp Business Account ID আর Business Settings থেকে বানানো system user token দিন। Token শুধু সার্ভারে এনক্রিপ্ট হয়ে থাকে।")}</p>
+          <input
+            value={manualWaba}
+            onChange={(e) => setManualWaba(e.target.value)}
+            inputMode="numeric"
+            placeholder={t("WhatsApp Business Account ID")}
+            aria-label={t("WhatsApp Business Account ID")}
+            className="w-full rounded border border-border-strong bg-surface px-3 py-2"
+          />
+          <input
+            value={manualToken}
+            onChange={(e) => setManualToken(e.target.value)}
+            type="password"
+            autoComplete="off"
+            placeholder={t("System user token")}
+            aria-label={t("System user token")}
+            className="w-full rounded border border-border-strong bg-surface px-3 py-2"
+          />
+          <button
+            type="button"
+            onClick={connectWithToken}
+            disabled={!confirmed || busy || !/^\d+$/.test(manualWaba.trim()) || manualToken.trim().length < 20}
+            className={buttonClass("secondary")}
+          >
+            {busy ? t("অপেক্ষা করুন…") : t("Token দিয়ে সংযুক্ত করুন")}
+          </button>
+        </div>
+      </details>
       {message && (
         <div role="status" className={`rounded px-3 py-2 text-sm ${message.kind === "ok" ? "bg-success-soft text-fg" : "bg-danger-soft text-fg"}`}>
           {message.text.map((line, i) => (
