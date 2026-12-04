@@ -86,7 +86,9 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+        // Embedded Signup v5 (v2/v3 were switched off on 2026-10-15): connecting an existing WhatsApp Business
+        // app number (coexistence) is on by default there, so featureType/sessionInfoVersion are gone.
+        extras: { setup: {}, version: "v5" },
       },
     );
   }
