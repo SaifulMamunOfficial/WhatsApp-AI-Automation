@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { connectPageAction, listPagesAction } from "@/core/channels/actions";
 import { buttonClass } from "@/components/ui";
+import { loadFacebookSdk } from "@/lib/facebook-sdk";
 import { useI18n } from "@/lib/i18n/client";
 
 interface FbSdk {
@@ -30,21 +31,7 @@ export function ConnectMessenger({ appId, graphVersion, realAllowed }: { appId: 
   const [note, setNote] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    const w = window as unknown as FbWindow;
-    w.fbAsyncInit = () => {
-      w.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version: graphVersion });
-      setSdkReady(true);
-    };
-    if (w.FB) w.fbAsyncInit();
-    else if (!document.getElementById("facebook-jssdk")) {
-      const s = document.createElement("script");
-      s.id = "facebook-jssdk";
-      s.async = true;
-      s.defer = true;
-      s.crossOrigin = "anonymous";
-      s.src = "https://connect.facebook.net/en_US/sdk.js";
-      document.body.appendChild(s);
-    }
+    loadFacebookSdk(appId, graphVersion).then(() => setSdkReady(true), () => {});
   }, [appId, graphVersion]);
 
   function login() {

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { connectWhatsAppAction, type ConnectResult } from "@/core/channels/actions";
 import { buttonClass } from "@/components/ui";
+import { loadFacebookSdk } from "@/lib/facebook-sdk";
 import { useI18n } from "@/lib/i18n/client";
 
 // WhatsApp Coexistence "Embedded Signup": opens Meta's popup where the business scans a QR
@@ -61,21 +62,7 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
     };
     window.addEventListener("message", onMessage);
 
-    window.fbAsyncInit = () => {
-      window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version: graphVersion });
-      setSdkReady(true);
-    };
-    if (window.FB) {
-      window.fbAsyncInit();
-    } else if (!document.getElementById("facebook-jssdk")) {
-      const s = document.createElement("script");
-      s.id = "facebook-jssdk";
-      s.async = true;
-      s.defer = true;
-      s.crossOrigin = "anonymous";
-      s.src = "https://connect.facebook.net/en_US/sdk.js";
-      document.body.appendChild(s);
-    }
+    loadFacebookSdk(appId, graphVersion).then(() => setSdkReady(true), () => {});
     return () => window.removeEventListener("message", onMessage);
   }, [appId, graphVersion, t]);
 
