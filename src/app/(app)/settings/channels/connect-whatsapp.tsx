@@ -173,6 +173,9 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
             value={manualWaba}
             onChange={(e) => setManualWaba(e.target.value)}
             inputMode="numeric"
+            name="waba-id-manual"
+            autoComplete="off"
+            data-lpignore="true"
             placeholder={t("WhatsApp Business Account ID")}
             aria-label={t("WhatsApp Business Account ID")}
             className="w-full rounded border border-border-strong bg-surface px-3 py-2"
@@ -181,7 +184,9 @@ export function ConnectWhatsApp({ appId, configId, graphVersion }: { appId: stri
             value={manualToken}
             onChange={(e) => setManualToken(e.target.value)}
             type="password"
-            autoComplete="off"
+            name="system-user-token-manual"
+            autoComplete="new-password"
+            data-lpignore="true"
             placeholder={t("System user token")}
             aria-label={t("System user token")}
             className="w-full rounded border border-border-strong bg-surface px-3 py-2"
