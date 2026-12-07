@@ -1,4 +1,5 @@
 import type { SendImageInput, SendResult, SendTextInput } from "../types";
+import { recipientFields } from "./recipient";
 
 export class WhatsAppSendError extends Error {
   constructor(
@@ -38,7 +39,7 @@ export async function sendWhatsAppText(
     body: JSON.stringify({
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to: input.to,
+      ...recipientFields(input.to),
       type: "text",
       text: { body: input.text, preview_url: false },
     }),
@@ -62,6 +63,35 @@ export async function sendWhatsAppText(
       body.error?.code,
     );
   }
+  const id = body.messages?.[0]?.id;
+  if (!id) throw new WhatsAppSendError("WhatsApp response had no message id", res.status);
+  return { externalId: id };
+}
+
+/**
+ * Sends a "share your phone number" button (interactive `request_contact_info`, Meta BSUID docs).
+ * For users who hide their number behind a username; when they tap it, Meta sends a `contacts`
+ * message with origin "contact_request". Free-form, so only inside the 24h window.
+ * NOT yet verified against the live Cloud API.
+ */
+export async function sendWhatsAppContactRequest(
+  input: Omit<SendTextInput, "humanAgent">,
+  opts: WhatsAppSenderOptions = {},
+): Promise<SendResult> {
+  const version = opts.graphVersion ?? process.env.META_GRAPH_VERSION ?? "v23.0";
+  const res = await (opts.fetchImpl ?? fetch)(`https://graph.facebook.com/${version}/${encodeURIComponent(input.channelExternalId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      ...recipientFields(input.to),
+      type: "interactive",
+      interactive: { type: "request_contact_info", body: { text: input.text }, action: { name: "request_contact_info" } },
+    }),
+  });
+  const body = ((await res.json().catch(() => undefined)) ?? {}) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } };
+  if (!res.ok) throw new WhatsAppSendError(body.error?.message ?? `WhatsApp send failed with HTTP ${res.status}`, res.status, body.error?.code);
   const id = body.messages?.[0]?.id;
   if (!id) throw new WhatsAppSendError("WhatsApp response had no message id", res.status);
   return { externalId: id };
@@ -92,7 +122,7 @@ export async function sendWhatsAppImage(input: SendImageInput, opts: WhatsAppSen
     body: JSON.stringify({
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to: input.to,
+      ...recipientFields(input.to),
       type: "image",
       image: { id: upBody.id, ...(input.caption ? { caption: input.caption } : {}) },
     }),

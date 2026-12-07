@@ -20,6 +20,8 @@ import type { OrderStatus } from "@/core/orders/rules";
 import { TagsButton, type TagView } from "./tag-bar";
 import { HeaderMenu } from "./header-menu";
 import { TemplatePanel, type TemplateOption } from "./template-panel";
+import { RequestNumber } from "./request-number";
+import { isBsuid } from "@/channels/whatsapp/recipient";
 import { inboxHref } from "./conversation-list";
 import type { InboxParams } from "./page";
 
@@ -189,7 +191,7 @@ export async function ConversationView({
               {closed && <Badge>{t("বন্ধ")}</Badge>}
             </div>
             <p className="truncate text-sm text-muted">
-              {c.identityExternalId} · {c.channelName}
+              {c.channelType === "whatsapp" && isBsuid(c.identityExternalId) ? t("নম্বর লুকানো (username)") : c.identityExternalId} · {c.channelName}
             </p>
           </div>
         </div>
@@ -258,6 +260,7 @@ export async function ConversationView({
       */}
       <div className="shrink-0 border-t border-border bg-surface">
         <div className="scroll-thin max-h-[40dvh] space-y-3 overflow-y-auto px-3 pt-3 sm:px-4 md:max-h-[50dvh]">
+          {c.channelType === "whatsapp" && isBsuid(c.identityExternalId) && <RequestNumber conversationId={c.id} canSend={win.mode === "open"} />}
           {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
           {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
             <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />

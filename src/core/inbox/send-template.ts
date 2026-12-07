@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { placeholderCount, renderTemplate, sendWhatsAppTemplate, templateBodyText, type SendTemplateInput } from "@/channels/whatsapp/templates";
+import { isBsuid, isWhatsAppPhone } from "@/channels/whatsapp/recipient";
 import { publishInboxEvent } from "./events";
 import type { Db } from "./ingest";
 
@@ -18,7 +19,6 @@ export interface SendTemplateDeps {
 export type SendTemplateResult = { ok: true; messageId: string } | { ok: false; error: string };
 
 export const MAX_PARAM_LENGTH = 500;
-const PHONE = /^\d{8,15}$/;
 
 export async function sendTemplateToConversation(
   db: Db,
@@ -45,7 +45,8 @@ export async function sendTemplateToConversation(
 
   if (channel.type !== "whatsapp") return fail("টেমপ্লেট শুধু WhatsApp-এ পাঠানো যায়।");
   if (!channel.accessTokenEncrypted || channel.status !== "active") return fail("এই চ্যানেল এখনো সংযুক্ত নয় বা বিচ্ছিন্ন।");
-  if (!PHONE.test(row.toId)) return fail("এই গ্রাহকের আসল ফোন নম্বর নেই, তাই টেমপ্লেট পাঠানো যায় না।");
+  // Meta allows templates to a BSUID too (only some authentication templates need a phone number).
+  if (!isWhatsAppPhone(row.toId) && !isBsuid(row.toId)) return fail("এই গ্রাহকের আসল ফোন নম্বর নেই, তাই টেমপ্লেট পাঠানো যায় না।");
 
   const [template] = await db
     .select()

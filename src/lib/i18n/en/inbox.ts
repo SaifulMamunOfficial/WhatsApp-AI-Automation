@@ -107,6 +107,13 @@ export const inbox: Record<string, string> = {
   "এই চ্যানেল এখনো সংযুক্ত নয় বা বিচ্ছিন্ন।": "This channel isn't connected yet, or has been disconnected.",
   "পাঠানো যায়নি।": "Could not be sent.",
   "পাঠানো যায়নি": "Could not be sent",
+  // WhatsApp users who hide their number behind a username (BSUID)
+  "নম্বর চাওয়া শুধু WhatsApp-এ যায়।": "Asking for a number only works on WhatsApp.",
+  "এই গ্রাহকের নম্বর আগে থেকেই জানা।": "This customer's number is already known.",
+  "এই গ্রাহক username ব্যবহার করেন, নম্বর লুকানো। নম্বর চাইতে বোতাম পাঠাতে পারেন।": "This customer uses a username and hides their number. You can send a button asking for it.",
+  "নম্বর চান": "Ask for number",
+  "বোতাম পাঠানো হয়েছে। গ্রাহক চাপলে নম্বর নিজে থেকে যুক্ত হবে।": "Button sent. If the customer taps it, their number is added automatically.",
+  "নম্বর লুকানো (username)": "Number hidden (username)",
   "এআই খসড়া তৈরিতে সমস্যা হয়েছে।": "Failed to generate AI draft.",
   "AI খসড়া": "AI Draft",
   "AI দিয়ে উত্তরের খসড়া লিখুন (সরাসরি পাঠানো হবে না)": "Draft a reply with AI (will not be sent directly)",

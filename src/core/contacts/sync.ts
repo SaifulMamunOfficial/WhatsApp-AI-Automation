@@ -29,7 +29,7 @@ export async function ingestContactSync(db: Db, events: ContactSyncEvent[]): Pro
 
     const name = e.fullName ?? e.firstName;
     await db.transaction(async (tx) => {
-      const identity = await ensureIdentityByKey(tx, channel.id, e.contactExternalId, name);
+      const identity = await ensureIdentityByKey(tx, channel.id, e.contactExternalId, name, e.contactBsuid);
       if (name) {
         await tx
           .update(schema.contacts)

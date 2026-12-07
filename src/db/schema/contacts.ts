@@ -50,14 +50,19 @@ export const contactIdentities = pgTable(
     channelId: uuid("channel_id")
       .notNull()
       .references(() => channels.id, { onDelete: "cascade" }),
-    // WhatsApp number (digits, E.164 without +) or Facebook PSID.
+    // WhatsApp number (digits, E.164 without +) or Facebook PSID. For a WhatsApp user who hides
+    // their number behind a username, the business-scoped user id (BSUID) until a number is known.
     externalId: text("external_id").notNull(),
+    // WhatsApp only: the user's business-scoped user id, kept next to the phone number so later
+    // messages that carry only the BSUID still land on the same identity and conversation.
+    bsuid: text("bsuid"),
     // Name as reported by the channel (WhatsApp profile name, Facebook name).
     displayName: text("display_name"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique("contact_identities_channel_external_unique").on(t.channelId, t.externalId),
+    unique("contact_identities_channel_bsuid_unique").on(t.channelId, t.bsuid),
     index("contact_identities_contact_idx").on(t.contactId),
   ],
 );

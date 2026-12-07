@@ -2,6 +2,7 @@ import type {
   DeliveryStatus,
   HistoryChunk,
   HistoryThread,
+  IdentityChange,
   NormalizedMessage,
   StatusUpdate,
   WebhookEvents,
@@ -152,7 +153,8 @@ function parseHistory(value: Obj, channelExternalId: string, out: WebhookEvents)
       const contactExternalId = str(t.id) ?? str(ctx.wa_id) ?? str(ctx.user_id);
       if (!contactExternalId) continue;
 
-      const thread: HistoryThread = { contactExternalId, messages: [] };
+      const contactBsuid = str(ctx.user_id);
+      const thread: HistoryThread = { contactExternalId, contactBsuid, messages: [] };
       for (const m of arr(t.messages)) {
         if (!isObj(m)) continue;
         const id = str(m.id);
@@ -169,6 +171,7 @@ function parseHistory(value: Obj, channelExternalId: string, out: WebhookEvents)
           channelExternalId,
           externalId: id,
           contactExternalId,
+          contactBsuid,
           direction: fromCustomer ? "inbound" : "outbound",
           source: "history",
           type,
@@ -203,6 +206,7 @@ function parseStateSync(value: Obj, channelExternalId: string, out: WebhookEvent
       channelExternalId,
       action,
       contactExternalId,
+      contactBsuid: str(c.user_id),
       fullName: str(c.full_name),
       firstName: str(c.first_name),
       timestamp: toDate(meta.timestamp),
@@ -211,40 +215,89 @@ function parseStateSync(value: Obj, channelExternalId: string, out: WebhookEvent
 }
 
 function parseInbound(value: Obj, channelExternalId: string, out: WebhookEvents) {
-  // Map both phone number (wa_id) and BSUID (user_id) to the profile name.
+  // Map both phone number (wa_id) and BSUID (user_id) to the profile name, and phone -> BSUID.
   const names = new Map<string, string>();
+  const bsuidOf = new Map<string, string>();
   for (const c of arr(value.contacts)) {
     if (!isObj(c)) continue;
+    const waId = str(c.wa_id);
+    const userId = str(c.user_id);
+    if (waId && userId) bsuidOf.set(waId, userId);
     const name = isObj(c.profile) ? str(c.profile.name) : undefined;
     if (!name) continue;
-    for (const key of [str(c.wa_id), str(c.user_id)]) if (key) names.set(key, name);
+    for (const key of [waId, userId]) if (key) names.set(key, name);
   }
 
   for (const m of arr(value.messages)) {
     if (!isObj(m)) continue;
     const id = str(m.id);
+    const type = str(m.type);
+
+    // A user changed their number or BSUID: not a message, only a link between old and new ids.
+    if (type === "system") {
+      const change = parseSystemChange(m, channelExternalId);
+      if (change) (out.identityChanges ??= []).push(change);
+      continue;
+    }
+
     // Phone number when available; business-scoped user id when the user hides their number.
     const from = str(m.from) ?? str(m.from_user_id);
-    const type = str(m.type);
     if (!id || !from || !type) continue;
     if (type === "reaction") continue; // reactions are not messages in the inbox
+    const contactBsuid = str(m.from_user_id) ?? bsuidOf.get(from);
+
+    // The customer tapped our "share your number" button: link their BSUID to that number.
+    const shared = type === "contacts" ? sharedPhone(m) : undefined;
+    if (shared && contactBsuid) {
+      (out.identityChanges ??= []).push({ channelType: "whatsapp", channelExternalId, kind: "number_shared", previousBsuid: contactBsuid, bsuid: contactBsuid, phone: shared });
+    }
 
     const message: NormalizedMessage = {
       channelType: "whatsapp",
       channelExternalId,
       externalId: id,
       contactExternalId: from,
-      contactName: names.get(from) ?? (str(m.from_user_id) ? names.get(str(m.from_user_id)!) : undefined),
+      contactBsuid,
+      contactName: names.get(from) ?? (contactBsuid ? names.get(contactBsuid) : undefined),
       direction: "inbound",
       source: "api",
       type,
-      text: extractText(m),
+      text: shared ? `+${shared}` : extractText(m),
       media: extractMedia(m),
       timestamp: toDate(m.timestamp),
       raw: m,
     };
     out.messages.push(message);
   }
+}
+
+/**
+ * System messages about a changed identifier (Meta BSUID docs): inside `system`,
+ * `type` is "user_changed_number" (new number; `wa_id` set unless the user hides it) or
+ * "user_changed_user_id" (new BSUID, no number), with `user_id` (new) and `previous_user_id` (old).
+ */
+function parseSystemChange(m: Obj, channelExternalId: string): IdentityChange | undefined {
+  const s = isObj(m.system) ? m.system : undefined;
+  if (!s) return undefined;
+  const kind = str(s.type) === "user_changed_number" ? "number_changed" : str(s.type) === "user_changed_user_id" ? "bsuid_changed" : undefined;
+  const previousBsuid = str(s.previous_user_id);
+  const bsuid = str(s.user_id);
+  if (!kind || !previousBsuid || !bsuid) return undefined;
+  const phone = str(s.wa_id);
+  return { channelType: "whatsapp", channelExternalId, kind, previousBsuid, bsuid, phone: phone && /^\d{8,15}$/.test(phone) ? phone : undefined };
+}
+
+/** The number a customer shared by tapping a "request contact info" button (origin "contact_request"). */
+function sharedPhone(m: Obj): string | undefined {
+  for (const c of arr(m.contacts)) {
+    if (!isObj(c) || str(c.origin) !== "contact_request") continue;
+    for (const p of arr(c.phones)) {
+      if (!isObj(p)) continue;
+      const digits = (str(p.wa_id) ?? str(p.phone) ?? "").replace(/\D/g, "");
+      if (/^\d{8,15}$/.test(digits)) return digits;
+    }
+  }
+  return undefined;
 }
 
 function parseStatuses(value: Obj, channelExternalId: string, out: WebhookEvents) {
@@ -288,6 +341,7 @@ function parseEchoes(value: Obj, channelExternalId: string, out: WebhookEvents) 
       channelExternalId,
       externalId: id,
       contactExternalId: to,
+      contactBsuid: str(m.to_user_id),
       direction: "outbound",
       source: "phone_app",
       type,

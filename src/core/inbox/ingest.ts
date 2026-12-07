@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
-import type { NormalizedMessage, StatusUpdate, WebhookEvents } from "@/channels/types";
+import type { IdentityChange, NormalizedMessage, StatusUpdate, WebhookEvents } from "@/channels/types";
+import { isBsuid, isWhatsAppPhone } from "@/channels/whatsapp/recipient";
 import { publishInboxEvent } from "./events";
 import { ingestContactSync } from "@/core/contacts/sync";
 import { ingestHistoryChunk } from "./history";
@@ -58,6 +59,16 @@ export async function ingestEvents(db: Db, events: WebhookEvents): Promise<Inges
     failed: 0,
   };
   let firstError: unknown;
+
+  // Changed/shared WhatsApp ids first, so the messages in this batch find the right identity.
+  if (events.identityChanges?.length) {
+    try {
+      await applyIdentityChanges(db, events.identityChanges);
+    } catch (err) {
+      result.failed++;
+      firstError ??= err;
+    }
+  }
 
   // Oldest first so conversation previews and "last message" end up correct.
   const messages = [...events.messages].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
@@ -183,32 +194,45 @@ async function ingestMessage(
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 function ensureIdentity(tx: Tx, channelId: string, m: NormalizedMessage) {
-  return ensureIdentityByKey(tx, channelId, m.contactExternalId, m.contactName);
+  return ensureIdentityByKey(tx, channelId, m.contactExternalId, m.contactName, m.contactBsuid);
 }
 
 /**
  * Finds or creates the contact + identity for a customer on a channel. Safe against
  * concurrent creation. Also fills in a name the contact never had.
+ *
+ * WhatsApp: `contactBsuid` is the user's business-scoped id. The same person can arrive by phone
+ * number one day and by BSUID only the next (Meta drops the number for username users), so an
+ * identity is found by either, and the two are linked on the identity when both are known.
  */
 export async function ensureIdentityByKey(
   tx: Tx,
   channelId: string,
   contactExternalId: string,
   contactName?: string,
+  contactBsuid?: string,
 ) {
-  const find = () =>
-    tx
-      .select({ id: schema.contactIdentities.id, contactId: schema.contactIdentities.contactId })
-      .from(schema.contactIdentities)
-      .where(
-        and(
-          eq(schema.contactIdentities.channelId, channelId),
-          eq(schema.contactIdentities.externalId, contactExternalId),
-        ),
-      )
-      .limit(1);
+  const ci = schema.contactIdentities;
+  const keys = [...new Set([contactExternalId, contactBsuid].filter((k): k is string => !!k))];
+  const find = async () => {
+    const rows = await tx
+      .select({ id: ci.id, contactId: ci.contactId, externalId: ci.externalId, bsuid: ci.bsuid })
+      .from(ci)
+      .where(and(eq(ci.channelId, channelId), or(inArray(ci.externalId, keys), inArray(ci.bsuid, keys))))
+      .limit(5);
+    // Prefer the identity known by exactly this id (normally the phone number).
+    return rows.find((r) => r.externalId === contactExternalId) ?? rows[0];
+  };
 
-  let [identity] = await find();
+  let identity: { id: string; contactId: string } | undefined = await find();
+  if (identity) {
+    const found = identity as { id: string; contactId: string; externalId: string; bsuid: string | null };
+    await relinkIdentity(tx, channelId, found, {
+      bsuid: contactBsuid,
+      // A phone number replaces a BSUID as the address once we learn it.
+      externalId: isWhatsAppPhone(contactExternalId) && !isWhatsAppPhone(found.externalId) ? contactExternalId : undefined,
+    });
+  }
 
   if (!identity) {
     const [defStage] = await tx
@@ -227,6 +251,7 @@ export async function ensureIdentityByKey(
         contactId: contact.id,
         channelId,
         externalId: contactExternalId,
+        bsuid: contactBsuid ?? (isBsuid(contactExternalId) ? contactExternalId : null),
         displayName: contactName ?? null,
       })
       .onConflictDoNothing()
@@ -237,7 +262,8 @@ export async function ensureIdentityByKey(
     } else {
       // A concurrent request created it first: drop our orphan contact and use theirs.
       await tx.delete(schema.contacts).where(eq(schema.contacts.id, contact.id));
-      [identity] = await find();
+      identity = await find();
+      if (!identity) throw new Error("contact identity vanished during creation");
     }
   } else if (contactName) {
     // Keep names fresh, and fill a contact's name if it never had one.
@@ -252,6 +278,70 @@ export async function ensureIdentityByKey(
   }
 
   return identity;
+}
+
+/**
+ * Sets a new BSUID and/or address (externalId) on an identity, each only when no other identity
+ * of the channel already uses that value (the unique constraints would abort the transaction).
+ * Two identities of one person stay separate then; staff can merge the contacts.
+ */
+async function relinkIdentity(
+  tx: Tx,
+  channelId: string,
+  identity: { id: string; externalId: string; bsuid: string | null },
+  next: { bsuid?: string; externalId?: string },
+) {
+  const ci = schema.contactIdentities;
+  const taken = async (column: typeof ci.bsuid | typeof ci.externalId, value: string) => {
+    const [row] = await tx
+      .select({ id: ci.id })
+      .from(ci)
+      .where(and(eq(ci.channelId, channelId), eq(column, value), sql`${ci.id} <> ${identity.id}`))
+      .limit(1);
+    return !!row;
+  };
+  const set: { bsuid?: string; externalId?: string } = {};
+  if (next.bsuid && next.bsuid !== identity.bsuid && !(await taken(ci.bsuid, next.bsuid))) set.bsuid = next.bsuid;
+  if (next.externalId && next.externalId !== identity.externalId && !(await taken(ci.externalId, next.externalId))) set.externalId = next.externalId;
+  if (set.bsuid || set.externalId) await tx.update(ci).set(set).where(eq(ci.id, identity.id));
+}
+
+/**
+ * WhatsApp: a customer changed their number or BSUID, or shared their number with our
+ * "request contact info" button. Moves the new ids onto the identity we already know, so the
+ * conversation continues and replies go to the right address (never to an old number that
+ * may now belong to someone else).
+ */
+export async function applyIdentityChanges(db: Db, changes: IdentityChange[]): Promise<number> {
+  let applied = 0;
+  for (const c of changes) {
+    if (!c.previousBsuid) continue;
+    const [channel] = await db
+      .select({ id: schema.channels.id })
+      .from(schema.channels)
+      .where(and(eq(schema.channels.type, c.channelType), eq(schema.channels.externalId, c.channelExternalId)))
+      .limit(1);
+    if (!channel) continue;
+    const ci = schema.contactIdentities;
+    const conversationId = await db.transaction(async (tx) => {
+      const [identity] = await tx
+        .select({ id: ci.id, externalId: ci.externalId, bsuid: ci.bsuid, conversationId: schema.conversations.id })
+        .from(ci)
+        .leftJoin(schema.conversations, eq(schema.conversations.identityId, ci.id))
+        .where(and(eq(ci.channelId, channel.id), or(eq(ci.bsuid, c.previousBsuid!), eq(ci.externalId, c.previousBsuid!))))
+        .limit(1);
+      if (!identity) return undefined; // a customer we never talked to
+      const externalId =
+        c.kind === "number_shared"
+          ? c.phone && !isWhatsAppPhone(identity.externalId) ? c.phone : undefined
+          : (c.phone ?? c.bsuid); // changed: the old number/BSUID must no longer be the address
+      await relinkIdentity(tx, channel.id, identity, { bsuid: c.bsuid, externalId });
+      applied++;
+      return identity.conversationId;
+    });
+    if (conversationId) publishInboxEvent({ type: "conversation", conversationId });
+  }
+  return applied;
 }
 
 async function ensureConversation(

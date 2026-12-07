@@ -52,7 +52,7 @@ export async function ingestHistoryChunk(db: Db, chunk: HistoryChunk): Promise<n
 }
 
 async function importThread(tx: Tx, channelId: string, thread: HistoryThread) {
-  const identity = await ensureIdentityByKey(tx, channelId, thread.contactExternalId, thread.contactName);
+  const identity = await ensureIdentityByKey(tx, channelId, thread.contactExternalId, thread.contactName, thread.contactBsuid);
   const msgs = [...thread.messages].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
   const newest = msgs[msgs.length - 1];
   const newestInbound = [...msgs].reverse().find((m) => m.direction === "inbound");

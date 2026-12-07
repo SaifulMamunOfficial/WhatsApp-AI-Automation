@@ -9,6 +9,7 @@ import { addNote, assignConversation, markRead, resumeBot, setConversationStatus
 import { sendReply } from "./send";
 import { sendImageReply } from "./send-image";
 import { sendTemplateToConversation } from "./send-template";
+import { requestPhoneNumber } from "./request-number";
 import { transferConversation } from "./transfer";
 import { generateAiDraft, type DraftResult } from "@/core/ai/draft";
 
@@ -25,6 +26,17 @@ const idSchema = z.uuid();
 const done = (): FormState => ({ okAt: Date.now() });
 
 function finish(result: MutationResult): FormState {
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/inbox");
+  return done();
+}
+
+/** Staff ask a WhatsApp customer who hides their number to share it (button message). */
+export async function requestNumberAction(_prev: FormState | undefined, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = idSchema.safeParse(formData.get("conversationId"));
+  if (!id.success) return { error: "ভুল অনুরোধ।" };
+  const result = await requestPhoneNumber(db, {}, { conversationId: id.data, userId: user.id });
   if (!result.ok) return { error: result.error };
   revalidatePath("/inbox");
   return done();

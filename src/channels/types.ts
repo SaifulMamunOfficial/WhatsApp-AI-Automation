@@ -27,6 +27,8 @@ export interface NormalizedMessage {
   externalId: string;
   /** Customer identity on this channel: WhatsApp number (digits) or Facebook PSID. */
   contactExternalId: string;
+  /** WhatsApp: the customer's business-scoped user id, when Meta sent one (may equal contactExternalId). */
+  contactBsuid?: string;
   contactName?: string;
   direction: MessageDirection;
   source: MessageSource;
@@ -58,6 +60,7 @@ export interface StatusUpdate {
 export interface HistoryThread {
   /** The customer: phone number, or business-scoped user id when the number is hidden. */
   contactExternalId: string;
+  contactBsuid?: string;
   contactName?: string;
   messages: NormalizedMessage[];
 }
@@ -83,6 +86,7 @@ export interface ContactSyncEvent {
   channelExternalId: string;
   action: "add" | "remove";
   contactExternalId: string;
+  contactBsuid?: string;
   fullName?: string;
   firstName?: string;
   timestamp: Date;
@@ -99,9 +103,27 @@ export interface TemplateStatusEvent {
   reason?: string;
 }
 
+/**
+ * WhatsApp: something that links a customer's identifiers. Meta sends these when a user changes
+ * their number or BSUID (system messages), or shares their number by tapping our
+ * "request contact info" button.
+ */
+export interface IdentityChange {
+  channelType: ChannelType;
+  channelExternalId: string;
+  kind: "number_changed" | "bsuid_changed" | "number_shared";
+  /** The id we may already know the customer by (old BSUID, or the BSUID that shared a number). */
+  previousBsuid?: string;
+  /** The customer's current BSUID. */
+  bsuid?: string;
+  /** The customer's current phone number, when Meta included it. */
+  phone?: string;
+}
+
 export interface WebhookEvents {
   messages: NormalizedMessage[];
   statuses: StatusUpdate[];
+  identityChanges?: IdentityChange[];
   /** Present only for WhatsApp Coexistence webhooks. */
   history?: HistoryChunk[];
   contactSync?: ContactSyncEvent[];
@@ -113,6 +135,7 @@ export interface SendTextInput {
   channelExternalId: string;
   /** Decrypted access token. Never log it. */
   accessToken: string;
+  /** Phone number, PSID, or (WhatsApp) a BSUID. */
   to: string;
   text: string;
   /** Messenger only: send outside the 24h window as a human agent. */

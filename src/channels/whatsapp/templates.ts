@@ -1,5 +1,6 @@
 import { MetaApiError, type CoexistenceApiOptions } from "./coexistence";
 import { WhatsAppSendError } from "./sender";
+import { recipientFields } from "./recipient";
 
 // WhatsApp message templates: list/create (management API) and send (Cloud API).
 // Sources: Meta docs for the create body, positional {{n}} parameters and the send payload.
@@ -118,7 +119,7 @@ export async function sendWhatsAppTemplate(input: SendTemplateInput, o: Template
   const payload = {
     messaging_product: "whatsapp",
     recipient_type: "individual",
-    to: input.to,
+    ...recipientFields(input.to),
     type: "template",
     template: {
       name: input.name,
