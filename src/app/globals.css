@@ -303,3 +303,18 @@ html {
 .anim-fade-in {
   animation: fade-in 200ms ease-out;
 }
+
+/* Login card entrance: rises into place; reduced motion shortens it via the rule above. */
+@keyframes rise {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.anim-rise {
+  animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}

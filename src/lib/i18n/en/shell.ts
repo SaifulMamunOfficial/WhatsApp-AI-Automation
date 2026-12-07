@@ -29,6 +29,10 @@ export const shell: Record<string, string> = {
   "অন্ধকার থিম": "Dark theme",
   "আলো থিম": "Light theme",
   // login
+  "পাসওয়ার্ড দেখান": "Show password",
+  "পাসওয়ার্ড লুকান": "Hide password",
+  "পাসওয়ার্ড ভুলে গেছেন?": "Forgot password?",
+  "আপনার অ্যাডমিনকে জানান। তিনি নতুন সাময়িক পাসওয়ার্ড দেবেন, আর প্রথম লগইনে আপনি নিজের পাসওয়ার্ড বানাতে পারবেন।": "Ask your admin. They will give you a new temporary password, and you can set your own at first sign-in.",
   "গ্রাহকের প্রতিটা মেসেজ, এক জায়গা থেকে।": "Every customer message, from one place.",
   "WhatsApp ও Messenger-এর সব মেসেজ একটাই ইনবক্সে": "All WhatsApp and Messenger messages in a single inbox",
   "অটো-রিপ্লাই, AI সহকারী ও অনুমোদিত broadcast": "Auto-replies, an AI assistant and approved broadcasts",
@@ -83,8 +87,8 @@ export const shell: Record<string, string> = {
   "{sent}/{total}টি পাঠানো, ব্যর্থ {failed}": "{sent}/{total} sent, {failed} failed",
   "অবস্থা:": "Status:",
   "এখনো কোনো broadcast হয়নি।": "No broadcast yet.",
-};
   // installable app (src/components/pwa.tsx)
   "নতুন সংস্করণ এসেছে।": "A new version is ready.",
   "রিফ্রেশ করুন": "Refresh",
   "পরে": "Later",
+};
