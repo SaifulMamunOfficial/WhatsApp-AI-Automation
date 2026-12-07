@@ -90,3 +90,13 @@ AI key `.env`-এ না দিয়ে Configuration পেজ থেকে �
 - **WhatsApp-এ ২৪ ঘণ্টার পরে** ইনবক্স থেকে ব্যক্তিগতভাবে template পাঠানো আছে, কিন্তু আসল Meta-তে পরীক্ষিত নয়।
 - **একটাই Node প্রসেস ধরা**: real-time (SSE) ও লগইন-ব্যর্থতার সীমা মেমরিতে। একাধিক instance চালালে Postgres LISTEN/NOTIFY ও DB-ভিত্তিক সীমায় সরাতে হবে।
 - **ফোন বদলালে/নম্বর পোর্ট হলে** Coexistence সংযোগ আবার যাচাই করতে হতে পারে।
+
+## WhatsApp চালুর আগে যা Meta ডকে পাওয়া গেছে (২০২৬-১২-০৪, `docs/META_APP_REVIEW_RESUBMIT.md` §১০ দেখুন)
+
+- [ ] **Embedded Signup-এর সংস্করণ:** v2 ও v3 ২০২৬-১০-১৫ তারিখে বন্ধ। Meta Dashboard-এ আপনার Facebook Login for Business **কনফিগারেশনে** Embedded Signup-এর সংস্করণ v4 বা v5 আছে কি না দেখুন (আমাদের কোড `config_id` ব্যবহার করে, সংস্করণ কনফিগারেশনে ঠিক হয়)। কোডে `featureType: "whatsapp_business_app_onboarding"` আছে (`connect-whatsapp.tsx`)।
+- [ ] **Tech Provider শর্ত:** Coexistence-এর শর্তে Solution Partner বা Tech Provider লেখা। আপনার Business Settings-এ Tech Provider শর্তাবলি গ্রহণ করা আছে কি না দেখুন। না থাকলে Embedded Signup-এ আটকাতে পারে।
+- [ ] **ফোনের WhatsApp Business অ্যাপ সংস্করণ ২.২৪.১৭ বা তার বেশি।**
+- [ ] **Payment method:** WhatsApp Business Account-এ যুক্ত করুন। না থাকলে ২০২৬-১০-০১-এর পর service মেসেজও আটকে যেতে পারে (Meta পেজের সতর্কতা)।
+- [ ] **খরচ বুঝে নিন:** প্রতি মেসেজে চার্জ (marketing/utility/authentication/বিনামূল্যের সীমার বাইরের service)। Bangladesh-এর দর Meta-র rate card-এ দেখুন। আমরা দর যাচাই করিনি। Broadcast চালানোর আগে হিসাব করে নিন।
+- [ ] সংযোগের পর **২৪ ঘণ্টার মধ্যে** contact ও history sync চালাতে হয় (আমাদের কোডে `smb_app_state_sync`/history অনুরোধ আছে; ব্যর্থ হলে চ্যানেল পেজের "আবার চেষ্টা" বোতাম)।
+- [ ] **অ্যাপ Publish (Live):** Dashboard-এর Publish পেজে এখন "Unpublished"। ডকে পরামর্শ আছে App Review শেষ করার পরে Publish করতে; বাধ্যতামূলক কি না নিশ্চিত নয়। প্রথমে WhatsApp টেস্ট নম্বরে Development-এ কাজ দেখুন; আসল গ্রাহকের মেসেজ না এলে তখন Publish করুন।
