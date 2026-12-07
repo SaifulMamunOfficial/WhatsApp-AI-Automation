@@ -52,6 +52,10 @@ export const inbox: Record<string, string> = {
   "{waitMinutes}মি অপেক্ষা": "{waitMinutes}m waiting",
   "{hours}ঘ {mins}মি অপেক্ষা": "{hours}h {mins}m waiting",
   "{hours}ঘ অপেক্ষা": "{hours}h waiting",
+  // compact SLA units (formatSlaShort)
+  "মি": "m",
+  "ঘ": "h",
+  "দি": "d",
   "শুধুমাত্র নিজের অ্যাসাইন করা চ্যাট অন্য এজেন্টের কাছে ট্রান্সফার করতে পারেন।": "You can only transfer chats assigned to yourself to another agent.",
   "উদ্দিষ্ট মেম্বার নিষ্ক্রিয় বা পাওয়া যায়নি।": "Target member is inactive or not found.",
   "ভিউয়ার কোনো চ্যাট ট্রান্সফার করতে পারবেন না।": "Viewers cannot transfer chats.",

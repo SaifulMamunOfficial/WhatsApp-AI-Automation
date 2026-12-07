@@ -187,6 +187,12 @@ src/
 
 ## টেকসই job queue (সবশেষে যোগ হয়েছে)
 
+## ইনস্টলযোগ্য অ্যাপ (PWA) ও মোবাইল (২০২৬-১২-০৭)
+
+- **PWA**: `src/app/manifest.ts` (start `/inbox`, standalone), আইকন `public/icons/` (`node scripts/make-pwa-icons.mjs` লোগো-মার্ক থেকে বানায়), অফলাইন পেজ `public/offline.html`। Service worker `src/app/sw.js/route.ts`: প্রতিটা build-এ `APP_BUILD_ID` (next.config, Coolify-র `SOURCE_COMMIT` বা সময়) বসে, তাই deploy মানেই নতুন worker → `skipWaiting` + `clients.claim` → `src/components/pwa.tsx` পেজ রিলোড করে (কেউ লিখতে থাকলে "নতুন সংস্করণ" বার দেখায়)। **পেজ/API/RSC কখনো cache হয় না** (অন্য ইউজারের বা পুরনো ডেটা দেখানোর ঝুঁকি); শুধু `/_next/static` ও আইকন। Worker শুধু production-এ রেজিস্টার হয়; dev-এ আগেরটা মুছে দেয়। এই ফাইলগুলো `src/proxy.ts`-এর matcher থেকে বাদ (লগইন ছাড়া লোড হতে হয়)।
+- **যাচাই**: আসল Chrome-এ localhost production build-এ রেজিস্ট্রেশন, শুধু-static cache, অফলাইন পেজ ও নতুন build-এ নিজে থেকে বদল দেখা হয়েছে। **Claude-এর built-in browser pane service worker চালায় না** ("unknown error when fetching the script"), ওখানে পরীক্ষা কোরো না। আসল ফোনে (Android/iPhone) ইনস্টল এখনো পরীক্ষা হয়নি।
+- **মোবাইল নিয়ম**: `Card` নিজেই `min-w-0 break-words` (grid-এ লম্বা লেখা পেজ চওড়া করত)। চওড়া টেবিল ফোনে কার্ড-তালিকা (`md:hidden` তালিকা + `hidden md:block` টেবিল, বা `table-cards`)। কথোপকথনে ফোনে অ্যাপের টপ-বার লুকায়, নোট ভাঁজ করা, composer সবসময় নিচে (safe-area সহ)। `viewport-fit=cover`, তাই শেলে `env(safe-area-inset-*)`। ইনবক্স তালিকার সারি: নাম+সময়, প্রিভিউ+সংকেত (মানুষ দরকার, SLA `formatSlaShort`, অপঠিত), আর হালকা এক লাইনে স্টেজ ও দায়িত্ব; "bot বন্ধ" ও চ্যানেলের নাম তালিকায় নেই (হেডারে আছে)। ৩৬০/৪৩০px-এ সব `(app)` পেজে অনুভূমিক স্ক্রল নেই (iframe অডিট)।
+
 - pg-boss নয়, **নিজস্ব ছোট Postgres queue** (`jobs` টেবিল, `src/core/jobs/`): নতুন লাইব্রেরি ছাড়া, PGlite-তে টেস্ট করা যায়। `enqueue` → `claimNext` (`FOR UPDATE SKIP LOCKED`, দুই worker একই কাজ পায় না) → `complete` / `fail` (১০সে, ২০সে, ৪০সে... সর্বোচ্চ ১০ মিনিট দেরিতে আবার চেষ্টা, `max_attempts`-এর পর ব্যর্থ)। ৫ মিনিটের বেশি `running` থাকা কাজ ক্র্যাশ ধরে আবার নেওয়া হয়।
 - Webhook শুধু কাজ queue-তে লেখে (`queueAfterIngest`) ও 200 দেয়। queue লেখা ব্যর্থ হলে আগের মতো `after()`-এ সরাসরি চালায়, bot চুপ হয় না। দুটো queue: `automation` (bot/AI উত্তর), `media` (ফাইল নামানো)। Broadcast আগের মতো নিজের resumable প্রাপক-সারিতে।
 - Worker `src/instrumentation.ts` থেকে সার্ভারের প্রসেসে একবার চালু (প্রতি ২ সেকেন্ডে দেখে, নতুন কাজে সাথে সাথে জাগে); `DISABLE_JOB_WORKER=true` দিয়ে বন্ধ। **একাধিক instance চালালেও নিরাপদ** (SKIP LOCKED)।

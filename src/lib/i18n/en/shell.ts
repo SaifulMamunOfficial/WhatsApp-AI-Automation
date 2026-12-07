@@ -84,3 +84,7 @@ export const shell: Record<string, string> = {
   "অবস্থা:": "Status:",
   "এখনো কোনো broadcast হয়নি।": "No broadcast yet.",
 };
+  // installable app (src/components/pwa.tsx)
+  "নতুন সংস্করণ এসেছে।": "A new version is ready.",
+  "রিফ্রেশ করুন": "Refresh",
+  "পরে": "Later",

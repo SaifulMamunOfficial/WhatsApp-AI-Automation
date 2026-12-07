@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { createTestDb } from "./helpers/test-db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { calculateBusinessWaitMinutes, getSlaBadge, loadActiveHolidays } from "@/core/inbox/sla";
+import { calculateBusinessWaitMinutes, formatSlaShort, getSlaBadge, loadActiveHolidays } from "@/core/inbox/sla";
 import {
   createLifecycleStage,
   deleteLifecycleStage,
@@ -297,5 +297,20 @@ describe("Sprint 1 Core Features", () => {
       // After 61 seconds, request should be allowed again
       expect(checkDraftRateLimit(user, now + 61_000)).toBe(true);
     });
+  });
+});
+
+describe("formatSlaShort (inbox list)", () => {
+  it("uses one compact unit", () => {
+    expect(formatSlaShort(0, "en")).toBe("0m");
+    expect(formatSlaShort(14.7, "en")).toBe("14m");
+    expect(formatSlaShort(59, "en")).toBe("59m");
+    expect(formatSlaShort(60, "en")).toBe("1h");
+    expect(formatSlaShort(23 * 60 + 59, "en")).toBe("23h");
+    expect(formatSlaShort(361 * 60 + 43, "en")).toBe("15d");
+  });
+  it("uses Bangla digits and units in Bangla", () => {
+    expect(formatSlaShort(4, "bn")).toBe("৪মি");
+    expect(formatSlaShort(120, "bn")).toBe("২ঘ");
   });
 });

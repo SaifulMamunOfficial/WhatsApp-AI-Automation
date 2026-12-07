@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Bot, Clock, MessageSquare, Search, UserRound } from "lucide-react";
+import { Clock, MessageSquare, Search, UserRound } from "lucide-react";
 import { Avatar, ChannelBadge, EmptyState, cn } from "@/components/ui";
 import { STAGE_COLOR_MAP } from "@/components/stage-pill";
-import { formatSlaBadgeLabel } from "@/core/inbox/sla";
+import { formatSlaBadgeLabel, formatSlaShort } from "@/core/inbox/sla";
 import type { ConversationRow } from "@/core/inbox/queries";
 import type { LifecycleStage } from "@/core/contacts/stages";
 import { formatListTime } from "@/lib/format";
@@ -68,7 +68,7 @@ export async function ConversationList({
         </div>
       </div>
 
-      <ul className="scroll-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
+      <ul className="scroll-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {conversations.length === 0 && (
           <li>
             <EmptyState icon={<MessageSquare aria-hidden className="size-8" />} title={t("কোনো কথোপকথন নেই")} hint={t("ফিল্টার বদলে দেখুন, বা নতুন মেসেজ এলে এখানে দেখা যাবে।")} />
@@ -79,71 +79,79 @@ export async function ConversationList({
           const selected = c.id === selectedId;
           const unread = c.unreadCount > 0;
           const stageColor = c.stageName ? (STAGE_COLOR_MAP[c.stageColorKey ?? "slate"] ?? STAGE_COLOR_MAP.slate) : null;
+          const slaLong = c.sla ? formatSlaBadgeLabel(c.sla.waitMinutes, locale) : null;
           return (
             <li key={c.id}>
+              {/*
+                Two lines carry what matters (who, what, when, and one cluster of signals); a third,
+                quiet line holds the stage and the assignee. Channel = the avatar's corner badge.
+              */}
               <Link
                 href={inboxHref(params, { c: c.id })}
                 aria-current={selected ? "true" : undefined}
                 className={cn(
-                  "group relative flex gap-3 rounded-xl px-3 py-2.5 transition-all duration-200",
-                  "before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:transition-opacity before:content-['']",
-                  selected
-                    ? "bg-brand-soft/70 shadow-card before:opacity-100"
-                    : "before:opacity-0 hover:bg-surface-2/80",
+                  "relative flex items-start gap-3 rounded-xl px-3 py-3 transition-colors duration-200",
+                  "before:absolute before:inset-y-3 before:left-0 before:w-[3px] before:rounded-full before:bg-brand before:transition-opacity before:content-['']",
+                  selected ? "bg-brand-soft/70 before:opacity-100" : "before:opacity-0 hover:bg-surface-2/80",
                 )}
               >
                 <Avatar name={name} channel={c.channelType} size="md" />
-                <div className="min-w-0 flex-1 leading-[1.35]">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className={cn("truncate text-[15px] tracking-tight", unread ? "font-bold text-fg" : "font-semibold text-fg")}>{name}</span>
-                    <time className={cn("shrink-0 text-xs tabular-nums", unread ? "font-semibold text-brand" : "text-muted")}>{formatListTime(c.lastMessageAt, new Date(), intl)}</time>
+                <div className="min-w-0 flex-1 leading-snug">
+                  <div className="flex items-baseline gap-2">
+                    <span className={cn("min-w-0 flex-1 truncate text-[15px] tracking-tight text-fg", unread ? "font-bold" : "font-semibold")}>{name}</span>
+                    <time className={cn("shrink-0 text-xs tabular-nums", unread ? "font-semibold text-brand" : "text-muted")}>
+                      {formatListTime(c.lastMessageAt, new Date(), intl)}
+                    </time>
                   </div>
-                  <div className="mt-px flex items-center justify-between gap-2">
-                    <span className={cn("truncate text-sm", unread ? "font-medium text-fg" : "text-muted")}>{c.lastMessagePreview ?? "—"}</span>
+
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <span className={cn("min-w-0 flex-1 truncate text-sm", unread ? "font-medium text-fg" : "text-muted")}>{c.lastMessagePreview ?? "—"}</span>
+                    {c.needsHuman && (
+                      <span
+                        role="img"
+                        aria-label={t("মানুষ দরকার")}
+                        title={t("মানুষ দরকার")}
+                        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-danger text-white dark:text-[#111b21]"
+                      >
+                        <UserRound aria-hidden className="size-3" strokeWidth={2.6} />
+                      </span>
+                    )}
+                    {c.sla && slaLong && (
+                      <span
+                        title={slaLong}
+                        aria-label={slaLong}
+                        className={cn(
+                          "inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-bold tabular-nums",
+                          c.sla.color === "red" ? "bg-danger-soft text-danger" : c.sla.color === "yellow" ? "bg-warning-soft text-warning" : "text-success",
+                        )}
+                      >
+                        <Clock aria-hidden className="size-3" strokeWidth={2.4} />
+                        {formatSlaShort(c.sla.waitMinutes, locale)}
+                      </span>
+                    )}
                     {unread && (
                       <span
-                        className="min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-brand-fg shadow-card [background-image:var(--brand-grad)]"
+                        className="min-w-5 shrink-0 rounded-full px-1.5 text-center text-[11px] font-bold leading-5 text-brand-fg [background-image:var(--brand-grad)]"
                         aria-label={t("{n}টি অপঠিত", { n: num(c.unreadCount) })}
                       >
-                        {num(c.unreadCount)}
+                        {c.unreadCount > 99 ? "99+" : num(c.unreadCount)}
                       </span>
                     )}
                   </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-muted">
-                      <span className={c.assigneeName ? "text-fg/80" : undefined}>{c.assigneeName ? t("দায়িত্বে") + ": " + c.assigneeName : t("অনির্ধারিত")}</span>
-                      <span className="font-medium"> · {c.channelName}</span>
-                    </span>
-                    {c.stageName && stageColor && (
-                      <span className={cn("inline-flex h-5 max-w-32 shrink-0 items-center rounded-full px-2.5 text-[11px] font-bold shadow-card", stageColor.solid)}>
-                        <span className="truncate">{c.stageName}</span>
-                      </span>
-                    )}
-                  </div>
-                  {/* Things that need attention get their own line, only when there is one. */}
-                  {(c.sla || c.needsHuman || (c.botPaused && !c.needsHuman)) && (
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      {c.sla && (
-                        <span
-                          className={cn(
-                            "inline-flex h-5 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold",
-                            c.sla.color === "red" ? "bg-danger-soft text-danger" : c.sla.color === "yellow" ? "bg-warning-soft text-warning" : "bg-success-soft text-success",
-                          )}
-                        >
-                          <Clock aria-hidden className="size-3" />
-                          {formatSlaBadgeLabel(c.sla.waitMinutes, locale)}
+
+                  {(stageColor || c.assigneeName) && (
+                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                      {stageColor && (
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", stageColor.dot)} />
+                          <span className="truncate">{c.stageName}</span>
                         </span>
                       )}
-                      {c.needsHuman && (
-                        <span className="inline-flex h-5 items-center gap-1 rounded-md bg-danger-soft px-1.5 text-[11px] font-semibold text-danger">
-                          <UserRound aria-hidden className="size-3" />
-                          {t("মানুষ দরকার")}
-                        </span>
-                      )}
-                      {c.botPaused && !c.needsHuman && (
-                        <span className="inline-flex h-5 items-center gap-1 rounded-md bg-warning-soft px-1.5 text-[11px] font-semibold text-warning">
-                          <Bot aria-hidden className="size-3" />
-                          {t("bot বন্ধ")}
+                      {stageColor && c.assigneeName && <span aria-hidden>·</span>}
+                      {c.assigneeName && (
+                        <span className="inline-flex min-w-0 items-center gap-1" title={t("দায়িত্বে") + ": " + c.assigneeName}>
+                          <UserRound aria-hidden className="size-3 shrink-0" />
+                          <span className="truncate">{c.assigneeName}</span>
                         </span>
                       )}
                     </div>

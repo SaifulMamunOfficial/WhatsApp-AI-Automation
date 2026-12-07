@@ -145,6 +145,17 @@ export function formatSlaBadgeLabel(waitMinutes: number, locale: Locale = "bn"):
     : (mins > 0 ? `${num(hours)}h ${num(mins)}m wait` : `${num(hours)}h wait`);
 }
 
+/** Compact wait label for dense lists: "4m" / "2h" / "3d" (bn: "৪মি" / "২ঘ" / "৩দি"); the long form goes in the tooltip. */
+export function formatSlaShort(waitMinutes: number, locale: Locale = "bn"): string {
+  const nf = numberFormat(locale);
+  const unit = locale === "bn" ? { m: "মি", h: "ঘ", d: "দি" } : { m: "m", h: "h", d: "d" };
+  const m = Math.max(0, Math.floor(waitMinutes));
+  if (m < 60) return nf.format(m) + unit.m;
+  const h = Math.floor(m / 60);
+  if (h < 24) return nf.format(h) + unit.h;
+  return nf.format(Math.floor(h / 24)) + unit.d;
+}
+
 /**
  * Returns a human-friendly SLA badge with appropriate color and localized numerals.
  * < 5 min: Green

@@ -66,7 +66,37 @@ export function BroadcastsView({ rows, statusLabels }: { rows: BroadcastRow[]; s
         {shown.length === 0 ? (
           <EmptyState icon={<Megaphone aria-hidden className="size-8" />} title={rows.length === 0 ? t("কোনো broadcast নেই।") : t("কিছু মেলেনি।")} hint={rows.length === 0 ? t("ওপরের ‘নতুন broadcast’ দিয়ে প্রথমটা বানান।") : undefined} />
         ) : (
-          <div className="relative overflow-x-auto">
+          <>
+          {/* Phone: one stacked card per broadcast; the wide table from md up. */}
+          <ul className="divide-y divide-border md:hidden">
+            {shown.map((r) => {
+              const pct = r.total > 0 ? Math.round((r.sent / r.total) * 100) : 0;
+              return (
+                <li key={r.id}>
+                  <Link href={`/broadcasts/${r.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate font-semibold">{r.name}</span>
+                        <Badge tone={TONE[r.status]}>{r.statusLabel}</Badge>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("অগ্রগতি")}>
+                          <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="shrink-0 text-xs text-muted">{t("পাঠানো {sent}/{total}", { sent: num(r.sent), total: num(r.total) })}</span>
+                      </div>
+                      <p className="truncate text-xs text-muted">
+                        {r.channel} · <span className="font-mono">{r.template}</span> · {r.created}
+                        {r.failed > 0 && <span className="text-danger"> · {t("ব্যর্থ {n}", { n: num(r.failed) })}</span>}
+                      </p>
+                    </div>
+                    <ChevronRight aria-hidden className="size-[18px] shrink-0 text-muted" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="relative hidden overflow-x-auto md:block">
             <table className="w-full min-w-[52rem] text-left text-sm">
               <thead className="bg-surface-2/60 text-xs font-bold uppercase tracking-wide text-muted">
                 <tr>
@@ -111,6 +141,7 @@ export function BroadcastsView({ rows, statusLabels }: { rows: BroadcastRow[]; s
               </tbody>
             </table>
           </div>
+          </>
         )}
         <div className="border-t border-border px-4 py-2.5 text-xs text-muted">{t("{n}টির মধ্যে {m}টি দেখানো হচ্ছে", { n: num(rows.length), m: num(shown.length) })}</div>
       </Card>

@@ -11,11 +11,18 @@ const bengali = Hind_Siliguri({ variable: "--font-bengali", subsets: ["bengali",
 export const metadata: Metadata = {
   title: "Saimum CRM",
   description: "Saimum Shilpigosthi's own CRM",
+  applicationName: "Saimum CRM",
+  // Installable app (manifest from src/app/manifest.ts); iOS reads the apple-* tags instead.
+  appleWebApp: { capable: true, title: "Saimum CRM", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Lets the layout use the whole screen on notched phones; the shell pads with env(safe-area-inset-*).
+  viewportFit: "cover",
   themeColor: "#FAF9F6",
 };
 

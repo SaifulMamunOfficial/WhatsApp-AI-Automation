@@ -186,6 +186,21 @@ input[type="file"] {
   cursor: pointer;
 }
 
+/* Checkboxes and radios big enough for a thumb (their <label> widens the tap area further). */
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  accent-color: var(--brand);
+}
+
+/* Phones: no sideways page wobble, and no grey flash on tap. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

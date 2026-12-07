@@ -153,13 +153,16 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
           <Card className="space-y-3 p-4 sm:p-5">
             <h2 className="text-lg font-bold">{t("কোন দিন কোন সময়ে")}</h2>
             <p className="text-sm text-muted">{t("গাঢ় ঘর মানে বেশি মেসেজ। ঘরের ওপর মাউস রাখলে সংখ্যা দেখা যায়।")}</p>
-            <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[34rem] border-separate border-spacing-0.5 text-xs" aria-label={t("কোন দিন কোন সময়ে")}>
+            {/* 24 narrow columns fit a phone (table-fixed, no minimum width); hour labels thin out there. */}
+            <div className="relative">
+              <table className="w-full table-fixed border-separate border-spacing-px text-xs sm:border-spacing-0.5" aria-label={t("কোন দিন কোন সময়ে")}>
                 <thead>
                   <tr>
-                    <th scope="col" className="w-10" />
+                    <th scope="col" className="w-9 sm:w-10" />
                     {Array.from({ length: 24 }, (_, h) => (
-                      <th key={h} scope="col" className="font-normal text-muted">{h % 3 === 0 ? num(h) : ""}</th>
+                      <th key={h} scope="col" className="text-[10px] font-normal text-muted sm:text-xs">
+                        {h % 6 === 0 ? num(h) : h % 3 === 0 ? <span className="hidden sm:inline">{num(h)}</span> : ""}
+                      </th>
                     ))}
                   </tr>
                 </thead>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#faf9f6" />
+    <title>Offline — Saimum CRM</title>
+    <!-- Shown by the service worker when a page cannot load. Static on purpose: no customer data. -->
+    <style>
+      :root { --bg: #faf9f6; --surface: #fff; --fg: #1b1a17; --muted: #6a675f; --border: #ece9e4; --brand: #c2410c; --brand-fg: #fff; color-scheme: light; }
+      :root[data-theme="dark"] { --bg: #141311; --surface: #1e1d1a; --fg: #f2efe8; --muted: #a8a398; --border: #34322d; --brand: #ff8a3d; --brand-fg: #1b1a17; color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+        background: var(--bg); color: var(--fg); font-family: "Hind Siliguri", "Plus Jakarta Sans", system-ui, sans-serif; line-height: 1.65; }
+      main { width: 100%; max-width: 380px; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 32px 24px; }
+      .logo { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 16px; display: block; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      p { margin: 0 0 4px; color: var(--muted); font-size: 15px; }
+      button { margin-top: 20px; min-height: 44px; width: 100%; border: 0; border-radius: 12px; background: var(--brand); color: var(--brand-fg); font: inherit; font-weight: 600; font-size: 16px; cursor: pointer; }
+      button:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+    </style>
+    <script>
+      try { document.documentElement.setAttribute("data-theme", localStorage.getItem("theme") === "dark" ? "dark" : "light"); } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <main>
+      <img class="logo" src="/icons/icon-192.png" alt="" width="56" height="56" />
+      <h1>ইন্টারনেট সংযোগ নেই</h1>
+      <p>সংযোগ ফিরলে আবার চেষ্টা করুন।</p>
+      <p lang="en">You are offline. Try again when you are back online.</p>
+      <button type="button" onclick="location.reload()">আবার চেষ্টা করুন · Try again</button>
+    </main>
+    <script>
+      // Reload by itself as soon as the connection is back.
+      addEventListener("online", function () { location.reload(); });
+    </script>
+  </body>
+</html>

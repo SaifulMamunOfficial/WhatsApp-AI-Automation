@@ -72,7 +72,9 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 // ---- surfaces -------------------------------------------------------------------------
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div {...props} className={cn("rounded-2xl border border-border bg-surface shadow-card", className)} />;
+  // min-w-0 + break-words: as a grid/flex item a card must never grow past a phone's width
+  // because of a long URL, token or name inside it.
+  return <div {...props} className={cn("min-w-0 break-words rounded-2xl border border-border bg-surface shadow-card", className)} />;
 }
 
 export function PageHeader({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string } }) {

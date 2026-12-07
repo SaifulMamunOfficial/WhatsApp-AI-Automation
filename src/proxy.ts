@@ -16,6 +16,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Webhooks are public (verified by signature); also skip static assets.
-  matcher: ["/((?!api/webhooks|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
+  // Webhooks are public (verified by signature); also skip static assets and the installable-app
+  // files (manifest, service worker, offline page, icons), which must load without a session.
+  matcher: ["/((?!api/webhooks|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|icons/|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)"],
 };

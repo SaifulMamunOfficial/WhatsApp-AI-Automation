@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, CheckCheck, ChevronDown, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
 import { Alert, Avatar, Badge, buttonClass, ChannelBadge, cn } from "@/components/ui";
 import { StageSelector } from "./stage-selector";
 import { TransferDialog } from "./transfer-dialog";
@@ -175,7 +175,7 @@ export async function ConversationView({
 
   return (
     <>
-      <header className="@container flex flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-3 py-3 sm:px-5">
+      <header className="@container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 lg:pt-3">
         {/* Who this is */}
         <Link href={inboxHref(params, { c: null })} aria-label={t("তালিকায় ফিরুন")} className="order-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 md:hidden">
           <ArrowLeft aria-hidden className="size-5" />
@@ -251,45 +251,57 @@ export async function ConversationView({
         <ScrollToBottom trigger={`${c.id}:${messages.length}:${messages.at(-1)?.status ?? ""}`} />
       </div>
 
-      <div className="space-y-3 border-t border-border bg-surface p-3 sm:px-4">
-        {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
-        {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
-          <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />
-        )}
-        {win.mode === "human_agent_only" && (
-          <Alert tone="info">{t("২৪ ঘণ্টা পার হয়েছে। আপনি এখনো উত্তর দিতে পারবেন (Human Agent), শেষ সময় {time}।", { time: formatFull(win.closesAt, intl) })}</Alert>
-        )}
+      {/*
+        Bottom panel. On a phone the reply box must always be on screen, so the extras (window
+        notices, templates, internal notes) sit above it in a capped, scrollable area and the
+        composer is the last thing, padded clear of the home indicator.
+      */}
+      <div className="shrink-0 border-t border-border bg-surface">
+        <div className="scroll-thin max-h-[40dvh] space-y-3 overflow-y-auto px-3 pt-3 sm:px-4 md:max-h-[50dvh]">
+          {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
+          {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
+            <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />
+          )}
+          {win.mode === "human_agent_only" && (
+            <Alert tone="info">{t("২৪ ঘণ্টা পার হয়েছে। আপনি এখনো উত্তর দিতে পারবেন (Human Agent), শেষ সময় {time}।", { time: formatFull(win.closesAt, intl) })}</Alert>
+          )}
 
-        <ReplyForm
-          conversationId={c.id}
-          disabled={win.mode === "closed"}
-          quickReplies={quickReplies}
-          aiAvailable={aiAvailable}
-          aiDisabledReason={aiDisabledReason}
-        />
+          {/* Collapsed by default (it used to push the messages off a phone screen); the latest note shows in the row. */}
+          <details className="group rounded-lg border border-border">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-muted hover:text-fg">
+              <StickyNote aria-hidden className="size-4 shrink-0" />
+              <span className="shrink-0">{t("অভ্যন্তরীণ নোট")}</span>
+              <Badge className="shrink-0">{num(notes.length)}</Badge>
+              {notes.length > 0 && <span className="min-w-0 flex-1 truncate text-xs font-normal group-open:hidden">{notes.at(-1)?.body}</span>}
+              <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-3 border-t border-border p-3">
+              {notes.length > 0 && (
+                <ul className="scroll-thin max-h-40 space-y-2 overflow-y-auto">
+                  {notes.map((n) => (
+                    <li key={n.id} className="rounded-lg bg-warning-soft px-3 py-2 text-sm">
+                      <p className="whitespace-pre-wrap break-words text-fg">{n.body}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        {n.userName ?? "—"} · {formatFull(n.createdAt, intl)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <NoteForm conversationId={c.id} />
+            </div>
+          </details>
+        </div>
 
-        <details open={notes.length > 0} className="group rounded-lg border border-border">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-muted hover:text-fg">
-            <StickyNote aria-hidden className="size-4" />
-            {t("অভ্যন্তরীণ নোট")}
-            <Badge className="ml-1">{num(notes.length)}</Badge>
-          </summary>
-          <div className="space-y-3 border-t border-border p-3">
-            {notes.length > 0 && (
-              <ul className="scroll-thin max-h-40 space-y-2 overflow-y-auto">
-                {notes.map((n) => (
-                  <li key={n.id} className="rounded-lg bg-warning-soft px-3 py-2 text-sm">
-                    <p className="whitespace-pre-wrap break-words text-fg">{n.body}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {n.userName ?? "—"} · {formatFull(n.createdAt, intl)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <NoteForm conversationId={c.id} />
-          </div>
-        </details>
+        <div className="px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-4">
+          <ReplyForm
+            conversationId={c.id}
+            disabled={win.mode === "closed"}
+            quickReplies={quickReplies}
+            aiAvailable={aiAvailable}
+            aiDisabledReason={aiDisabledReason}
+          />
+        </div>
       </div>
     </>
   );

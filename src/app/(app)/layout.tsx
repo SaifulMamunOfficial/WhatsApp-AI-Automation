@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AppNav } from "@/components/app-nav";
 import { MobileBar } from "@/components/mobile-bar";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
+import { PwaUpdater } from "@/components/pwa";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar-cookie";
 import { LanguageIconButton, LanguageSwitch } from "@/components/language-switch";
@@ -75,7 +76,8 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
 
   return (
     <I18nProvider locale={locale}>
-    <div className="flex h-dvh">
+    {/* Side insets: viewport-fit=cover lets the page run under a landscape notch. */}
+    <div className="flex h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <Sidebar initialCollapsed={collapsed} brand={<Brand />} brandMini={<LogoMark />}>
         <AppNav role={user.role} inboxUnread={n} ordersOpen={ordersOpen} />
       </Sidebar>
@@ -120,6 +122,7 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
         <MobileTabBar inboxUnread={n} ordersOpen={ordersOpen} />
       </div>
     </div>
+    <PwaUpdater />
     </I18nProvider>
   );
 }
