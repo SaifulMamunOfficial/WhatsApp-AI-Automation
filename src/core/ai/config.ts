@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
-import { aiProviderFromEnv, buildProvider, DEFAULT_MODEL, type AiProvider, type AiProviderName } from "./providers";
+import { aiProviderFromEnv, buildProvider, DEFAULT_MODEL, resilientProvider, type AiProvider, type AiProviderName } from "./providers";
 
 // Where the AI bot gets its API key: the admin's "Configuration" page (keys encrypted in the
 // database) first, then the server's .env as a fallback. Keys never go back to the browser.
@@ -109,7 +109,7 @@ export async function getActiveProvider(
   const [row] = await db.select().from(s).where(eq(s.active, true)).limit(1);
   if (row?.apiKeyEncrypted && isProviderName(row.provider)) {
     try {
-      return buildProvider(row.provider, { apiKey: decryptSecret(row.apiKeyEncrypted), model: row.model || DEFAULT_MODEL[row.provider], fetchImpl });
+      return resilientProvider(row.provider, { apiKey: decryptSecret(row.apiKeyEncrypted), model: row.model || DEFAULT_MODEL[row.provider], fetchImpl, timeoutMs: 25_000 });
     } catch {
       // Unreadable key (ENCRYPTION_KEY changed): fall through to .env rather than break the bot.
     }

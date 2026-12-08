@@ -52,6 +52,14 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
   return json;
 }
 
+const CLAUDE_THINKING_ROOM = 2048;
+
+/** Claude 5 and later (claude-haiku-5-5, claude-sonnet-5-5, ...): thinking on by default, `effort` accepted. */
+export function claudeThinksLittle(model: string): boolean {
+  const m = /^claude-[a-z]+-(\d+)/.exec(model);
+  return !!m && Number(m[1]) >= 5;
+}
+
 export function anthropicProvider(o: Opts): AiProvider {
   return {
     name: "anthropic",
@@ -59,11 +67,20 @@ export function anthropicProvider(o: Opts): AiProvider {
       const r = (await post(
         "https://api.anthropic.com/v1/messages",
         { "x-api-key": o.apiKey, "anthropic-version": "2023-06-01" },
-        { model: o.model, max_tokens: maxTokens, system, messages: turns },
+        {
+          model: o.model,
+          // Claude 5 models think by default and the thinking counts toward max_tokens: leave room for
+          // it and ask for little (short knowledge-base answers). Older models reject `effort`.
+          max_tokens: claudeThinksLittle(o.model) ? maxTokens + CLAUDE_THINKING_ROOM : maxTokens,
+          ...(claudeThinksLittle(o.model) ? { output_config: { effort: "low" } } : {}),
+          system,
+          messages: turns,
+        },
         o,
-      )) as { content?: { type: string; text?: string }[] };
+      )) as { content?: { type: string; text?: string }[]; stop_reason?: string };
+      // Thinking blocks come first; only text blocks are the answer.
       const text = r.content?.filter((c) => c.type === "text").map((c) => c.text ?? "").join("") ?? "";
-      if (!text) throw new AiProviderError("AI returned an empty response");
+      if (!text) throw new AiProviderError(`AI returned an empty response${r.stop_reason ? ` (${r.stop_reason})` : ""}`);
       return text;
     },
   };
@@ -135,6 +152,45 @@ export function buildProvider(name: AiProviderName, o: Opts): AiProvider {
   return (name === "openai" ? openaiProvider : name === "gemini" ? geminiProvider : anthropicProvider)(o);
 }
 
+/** A sturdier, widely available model tried when the chosen one is busy. */
+export const FALLBACK_MODEL: Record<AiProviderName, string> = { anthropic: "claude-haiku-5-5", openai: "gpt-4o-mini", gemini: "gemini-2.5-flash" };
+
+/** Overloaded, rate limited, a server hiccup or no answer in time: worth trying again. A bad key or request is not. */
+export function isTransientAiError(err: unknown): boolean {
+  if (err instanceof AiProviderError) return err.status === undefined ? false : err.status === 408 || err.status === 429 || err.status >= 500;
+  return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError" || err.name === "TypeError"); // TypeError: network failure in fetch
+}
+
+/**
+ * The provider the bot uses for customers: when the model is busy (e.g. Gemini's "high demand"),
+ * it waits a moment and tries again, then tries FALLBACK_MODEL once. Any other error is thrown at once.
+ * At most three calls, so a customer is not kept waiting long.
+ */
+export function resilientProvider(name: AiProviderName, o: Opts, retry: { delayMs?: number; sleep?: (ms: number) => Promise<void> } = {}): AiProvider {
+  const sleep = retry.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const delayMs = retry.delayMs ?? 2000;
+  const primary = buildProvider(name, o);
+  const fallbackModel = FALLBACK_MODEL[name];
+  const fallback = fallbackModel !== o.model ? buildProvider(name, { ...o, model: fallbackModel }) : null;
+  return {
+    name,
+    async complete(input) {
+      try {
+        return await primary.complete(input);
+      } catch (err) {
+        if (!isTransientAiError(err)) throw err;
+      }
+      await sleep(delayMs);
+      try {
+        return await primary.complete(input);
+      } catch (err) {
+        if (!isTransientAiError(err) || !fallback) throw err;
+      }
+      return fallback.complete(input);
+    },
+  };
+}
+
 /** The configured provider, or null when no API key is set (the bot then skips AI). */
 export function aiProviderFromEnv(
   env: Record<string, string | undefined> = process.env,
@@ -144,5 +200,5 @@ export function aiProviderFromEnv(
   const apiKey = which === "openai" ? env.OPENAI_API_KEY : which === "gemini" ? env.GEMINI_API_KEY : env.ANTHROPIC_API_KEY;
   if (!apiKey) return null;
   const model = env.AI_MODEL || DEFAULT_MODEL[which];
-  return buildProvider(which, { apiKey, model, fetchImpl });
+  return resilientProvider(which, { apiKey, model, fetchImpl, timeoutMs: 25_000 });
 }

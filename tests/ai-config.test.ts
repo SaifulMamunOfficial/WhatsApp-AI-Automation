@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 import { getActiveProvider, listProviderStatus, removeProviderKey, saveProvider, testProvider } from "@/core/ai/config";
-import { geminiProvider, geminiThinksLittle } from "@/core/ai/providers";
+import { AiProviderError, anthropicProvider, claudeThinksLittle, geminiProvider, geminiThinksLittle, isTransientAiError, resilientProvider } from "@/core/ai/providers";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -132,5 +132,82 @@ describe("geminiProvider", () => {
     const body = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.contents.map((c: { role: string }) => c.role)).toEqual(["user", "model"]);
     expect(body.systemInstruction.parts[0].text).toBe("sys");
+  });
+});
+
+describe("busy models: retry, then a fallback model", () => {
+  const busy = () => new Response(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }), { status: 503 });
+  const answer = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+  const input = { system: "s", turns: [{ role: "user" as const, content: "hi" }], maxTokens: 50 };
+  const modelOf = (call: unknown[]) => String(call[0]).match(/models\/([^:]+):/)?.[1];
+
+  it("tries again after a short wait when the model is busy", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(busy()).mockResolvedValueOnce(answer('{"ok":1}'));
+    const sleep = vi.fn(async () => {});
+    const p = resilientProvider("gemini", { apiKey: "k", model: "gemini-3.8-flash", fetchImpl }, { sleep });
+    expect(await p.complete(input)).toBe('{"ok":1}');
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls.map(modelOf)).toEqual(["gemini-3.8-flash", "gemini-3.8-flash"]);
+  });
+
+  it("falls back to the sturdier model when still busy", async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(busy()).mockResolvedValueOnce(busy()).mockResolvedValueOnce(answer('{"ok":2}'));
+    const p = resilientProvider("gemini", { apiKey: "k", model: "gemini-3.8-flash", fetchImpl }, { sleep: async () => {} });
+    expect(await p.complete(input)).toBe('{"ok":2}');
+    expect(fetchImpl.mock.calls.map(modelOf)).toEqual(["gemini-3.8-flash", "gemini-3.8-flash", "gemini-2.5-flash"]);
+  });
+
+  it("gives up after three calls, and never retries a bad key", async () => {
+    const always = vi.fn().mockImplementation(async () => busy());
+    await expect(resilientProvider("gemini", { apiKey: "k", model: "gemini-3.8-flash", fetchImpl: always }, { sleep: async () => {} }).complete(input)).rejects.toThrow("high demand");
+    expect(always).toHaveBeenCalledTimes(3);
+
+    const badKey = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ error: { message: "API key not valid" } }), { status: 400 }));
+    await expect(resilientProvider("gemini", { apiKey: "k", model: "gemini-3.8-flash", fetchImpl: badKey }, { sleep: async () => {} }).complete(input)).rejects.toThrow("API key not valid");
+    expect(badKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not 'fall back' to the same model", async () => {
+    const always = vi.fn().mockImplementation(async () => busy());
+    await expect(resilientProvider("gemini", { apiKey: "k", model: "gemini-2.5-flash", fetchImpl: always }, { sleep: async () => {} }).complete(input)).rejects.toThrow();
+    expect(always).toHaveBeenCalledTimes(2);
+  });
+
+  it("knows which errors are worth retrying", () => {
+    expect(isTransientAiError(new AiProviderError("x", 503))).toBe(true);
+    expect(isTransientAiError(new AiProviderError("x", 429))).toBe(true);
+    expect(isTransientAiError(new AiProviderError("x", 401))).toBe(false);
+    expect(isTransientAiError(new AiProviderError("empty"))).toBe(false);
+    expect(isTransientAiError(Object.assign(new Error("t"), { name: "TimeoutError" }))).toBe(true);
+  });
+});
+
+describe("Claude 5 models think: low effort and room for the answer", () => {
+  const input = { system: "s", turns: [{ role: "user" as const, content: "hi" }], maxTokens: 600 };
+  const bodyFor = async (model: string, content: unknown[] = [{ type: "thinking", thinking: "" }, { type: "text", text: '{"ok":true}' }]) => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ content, stop_reason: "end_turn" }), { status: 200 }));
+    const text = await anthropicProvider({ apiKey: "k", model, fetchImpl: fetchImpl as unknown as typeof fetch }).complete(input);
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    return { text, body: JSON.parse(String(init.body)) };
+  };
+
+  it("asks claude-haiku-5-5 for low effort, leaves room, and skips thinking blocks", async () => {
+    const { text, body } = await bodyFor("claude-haiku-5-5");
+    expect(text).toBe('{"ok":true}');
+    expect(body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 2648, output_config: { effort: "low" } });
+    expect(body.temperature).toBeUndefined();
+  });
+
+  it("leaves older Claude models as they were", async () => {
+    const { body } = await bodyFor("claude-haiku-4-5", [{ type: "text", text: "x" }]);
+    expect(body.max_tokens).toBe(600);
+    expect(body.output_config).toBeUndefined();
+    expect(claudeThinksLittle("claude-sonnet-5-5")).toBe(true);
+    expect(claudeThinksLittle("claude-3-haiku")).toBe(false);
+  });
+
+  it("says why Claude returned no text", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ content: [{ type: "thinking", thinking: "" }], stop_reason: "max_tokens" }), { status: 200 }));
+    await expect(anthropicProvider({ apiKey: "k", model: "claude-haiku-5-5", fetchImpl: fetchImpl as unknown as typeof fetch }).complete(input)).rejects.toThrow("empty response (max_tokens)");
   });
 });
