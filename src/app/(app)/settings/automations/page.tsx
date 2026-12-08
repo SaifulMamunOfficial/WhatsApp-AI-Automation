@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { asc } from "drizzle-orm";
-import { Bot, CalendarDays, ChevronDown, ChevronRight, Film, Hand, ImageIcon, Info, KeyRound, ListOrdered, MessageSquareHeart, Mic, Moon, Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { Bot, CalendarDays, ChevronDown, ChevronRight, Film, Hand, ImageIcon, Info, KeyRound, MessageCircle, MessageSquareHeart, Mic, Moon, Pencil, Plus, Power, Trash2, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
-import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotNameAction, setHumanWaitAction, setVoiceReplyAction, toggleAutomationAction } from "@/core/automation/actions";
+import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModesAction, setBotPreferencesAction, setVoiceReplyAction, toggleAutomationAction } from "@/core/automation/actions";
 import { getVoiceReplySettings, MAX_VOICE_REPLY_CHARS } from "@/core/automation/voice";
-import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
+import { botModeOf } from "@/core/automation/bot-mode";
 import { getBotName, MAX_BOT_NAME_CHARS } from "@/core/automation/bot-name";
 import { getHumanWaitMinutes, MAX_HUMAN_WAIT_MINUTES } from "@/core/automation/bot-resume";
 import { consentConfig, MAX_CONSENT_DELAY_MINUTES, parseAutomation, type KeywordMedia } from "@/core/automation/config";
@@ -14,7 +14,7 @@ import { officeHoursFromEnv } from "@/core/automation/office-hours";
 import { KEYWORD_FORM_ERRORS } from "@/core/automation/keyword-media";
 import { db } from "@/db";
 import { automations, channels } from "@/db/schema";
-import { Alert, Badge, Card, ChannelBadge, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
+import { Alert, Badge, Card, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
 
@@ -43,12 +43,6 @@ function MediaLine({ media, t }: { media: KeywordMedia; t: TFn }) {
 }
 
 const btn = buttonClass("secondary", "sm");
-
-const MODE_TONE: Record<BotMode, "neutral" | "info" | "success"> = { off: "neutral", after_hours: "info", always: "success" };
-
-function modeLabel(mode: BotMode, t: TFn): string {
-  return mode === "off" ? t("বন্ধ আছে") : mode === "after_hours" ? t("শুধু অফিস বন্ধের সময়") : t("সবসময় চালু");
-}
 
 function OnOff({ on, t }: { on: boolean; t: TFn }) {
   return <Badge tone={on ? "success" : "neutral"}>{on ? t("চালু") : t("বন্ধ আছে")}</Badge>;
@@ -112,10 +106,29 @@ function Block({ id, icon, title, subtitle, status, info, t, className, children
   );
 }
 
-/** Welcome / after-hours: the text and an on/off switch. */
-function MessageCard({ title, hint, icon, kind, text, enabled, saved, t, children }: { title: string; hint: ReactNode; icon: ReactNode; kind: "welcome" | "office_hours"; text: string; enabled: boolean; saved: boolean; t: TFn; children?: ReactNode }) {
+/** A plain settings card: title and a line under it, an optional badge on the right. */
+function Panel({ title, subtitle, badge, className, children }: { title: string; subtitle?: string; badge?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <Block icon={icon} title={title} subtitle={hint} t={t} status={saved ? <OnOff on={enabled} t={t} /> : <Badge tone="warning">{t("এখনো লেখা হয়নি")}</Badge>}>
+    <Card className={cn("p-4 sm:p-5", className)}>
+      <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-bold leading-snug">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+        </div>
+        {badge && <div className="shrink-0 whitespace-nowrap">{badge}</div>}
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+const TABS = ["bot", "replies", "keywords", "consent"] as const;
+type Tab = (typeof TABS)[number];
+
+/** Welcome / after-hours: the text and an on/off switch. */
+function MessageCard({ id, title, hint, icon, kind, text, enabled, saved, t, children }: { id: string; title: string; hint: ReactNode; icon: ReactNode; kind: "welcome" | "office_hours"; text: string; enabled: boolean; saved: boolean; t: TFn; children?: ReactNode }) {
+  return (
+    <Block id={id} icon={icon} title={title} subtitle={hint} t={t} status={saved ? <OnOff on={enabled} t={t} /> : <Badge tone="warning">{t("এখনো লেখা হয়নি")}</Badge>}>
       {children}
       {/* key: React resets the form after the action, so remount when the saved text changes */}
       <form key={`${text}|${enabled}`} action={saveSimpleAction} className="flex flex-1 flex-col gap-4">
@@ -129,8 +142,9 @@ function MessageCard({ title, hint, icon, kind, text, enabled, saved, t, childre
 
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireRole("admin");
-  const kwErrRaw = (await searchParams).kwerr;
-  const kwErr = typeof kwErrRaw === "string" && KEYWORD_FORM_ERRORS.includes(kwErrRaw) ? kwErrRaw : null;
+  const sp = await searchParams;
+  const kwErr = typeof sp.kwerr === "string" && KEYWORD_FORM_ERRORS.includes(sp.kwerr) ? sp.kwerr : null;
+  const tab: Tab = kwErr ? "keywords" : TABS.find((x) => x === sp.tab) ?? "bot";
   const { t, num } = await getT();
   const [chs, rows] = await Promise.all([
     db.select().from(channels).orderBy(asc(channels.createdAt)),
@@ -140,6 +154,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const welcome = parsed.find((p) => p.a?.kind === "welcome" && p.row.channelId === null);
   const office = parsed.find((p) => p.a?.kind === "office_hours" && p.row.channelId === null);
   const keywords = parsed.filter((p) => p.a?.kind === "keyword");
+  const activeKeywords = keywords.filter((k) => k.row.enabled).length;
   const consentRow = parsed.find((p) => p.a?.kind === "consent" && p.row.channelId === null);
   const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : consentConfig.parse({});
   const consentOn = !!consentRow?.row.enabled;
@@ -148,14 +163,24 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const botName = await getBotName(db);
   const hours = officeHoursFromEnv();
   const textOf = (p: typeof welcome) => (p?.a && "text" in p.a.config ? p.a.config.text : "");
+  const botOn = chs.filter((c) => c.botEnabled).length;
+  const pad = (n: number) => (n < 10 ? num(0) : "") + num(n);
 
   const order = [t("Keyword"), t("AI"), t("ছুটির বার্তা"), t("অফিস সময়ের বাইরে"), t("স্বাগত মেসেজ")];
 
-  const nav = [
-    { href: "#bot", label: t("Bot চালু/বন্ধ"), icon: <Bot aria-hidden className="size-4" /> },
-    { href: "#messages", label: t("স্বাগত মেসেজ"), icon: <Hand aria-hidden className="size-4" /> },
-    { href: "#keywords", label: t("Keyword উত্তর"), icon: <KeyRound aria-hidden className="size-4" /> },
-    { href: "#consent", label: t("Broadcast-এর সম্মতি চাওয়া"), icon: <MessageSquareHeart aria-hidden className="size-4" /> },
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "bot", label: t("Bot সেটিংস") },
+    { id: "replies", label: t("স্বয়ংক্রিয় উত্তর") },
+    { id: "keywords", label: t("Keyword নিয়ম") },
+    { id: "consent", label: t("Broadcast-এর সম্মতি") },
+  ];
+
+  const overview: { title: string; status: ReactNode; href: string; action: string }[] = [
+    { title: t("স্বাগত মেসেজ"), status: <OnOff on={!!welcome?.row.enabled} t={t} />, href: "?tab=replies#welcome", action: t("সাজান") },
+    { title: t("অফিস সময়ের বাইরে"), status: <OnOff on={!!office?.row.enabled} t={t} />, href: "?tab=replies#office", action: t("সাজান") },
+    { title: t("ভয়েস মেসেজ পেলে"), status: <OnOff on={voice.enabled} t={t} />, href: "?tab=replies#voice", action: t("সাজান") },
+    { title: t("Keyword উত্তর"), status: <span className="text-xs text-muted">{t("{n}টি চালু নিয়ম", { n: num(activeKeywords) })}</span>, href: "?tab=keywords", action: t("দেখুন") },
+    { title: t("Broadcast-এর সম্মতি চাওয়া"), status: <OnOff on={consentOn} t={t} />, href: "?tab=consent", action: t("সাজান") },
   ];
 
   return (
@@ -163,162 +188,214 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       <PageHeader title={t("অটোমেশন")} description={t("bot গ্রাহকের মেসেজে কখন কী উত্তর দেবে, এখানে ঠিক করুন।")} />
 
       <section aria-label={t("মূল সংখ্যা")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={<Bot className="size-5" />} label={t("bot চালু চ্যানেল")} value={num(chs.filter((c) => c.botEnabled).length)} hint={t("মোট {n}টির মধ্যে", { n: num(chs.length) })} tone={chs.some((c) => c.botEnabled) ? "success" : undefined} />
+        <StatCard icon={<Bot className="size-5" />} label={t("bot চালু চ্যানেল")} value={num(botOn)} hint={t("মোট {n}টির মধ্যে", { n: num(chs.length) })} tone={botOn > 0 ? "success" : undefined} />
         <StatCard icon={<Hand className="size-5" />} label={t("স্বাগত মেসেজ")} value={welcome?.row.enabled ? t("চালু") : t("বন্ধ আছে")} tone={welcome?.row.enabled ? "success" : undefined} />
         <StatCard icon={<Moon className="size-5" />} label={t("অফিস সময়ের বাইরে")} value={office?.row.enabled ? t("চালু") : t("বন্ধ আছে")} tone={office?.row.enabled ? "success" : undefined} />
-        <StatCard icon={<KeyRound className="size-5" />} label={t("চালু keyword নিয়ম")} value={num(keywords.filter((k) => k.row.enabled).length)} hint={t("মোট {n}টির মধ্যে", { n: num(keywords.length) })} />
+        <StatCard icon={<KeyRound className="size-5" />} label={t("চালু keyword নিয়ম")} value={num(activeKeywords)} hint={t("মোট {n}টির মধ্যে", { n: num(keywords.length) })} />
       </section>
 
-      {/* How the bot picks its one reply: a numbered flow. */}
+      {/* How the bot picks its one reply. */}
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-4">
-          <div className="flex shrink-0 items-center gap-3">
-            <span aria-hidden className="flex size-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
-              <ListOrdered className="size-5" />
-            </span>
-            <h2 className="text-base font-bold">{t("উত্তরের ক্রম")}</h2>
-          </div>
-          <ol className="flex flex-wrap items-center gap-x-1 gap-y-2 text-sm font-semibold">
-            {order.map((label, i) => (
-              <li key={label} className="inline-flex items-center gap-1">
-                <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-2 py-1 pl-1 pr-3">
-                  <span aria-hidden className="flex size-6 items-center justify-center rounded-full text-xs text-brand-fg [background-image:var(--brand-grad)]">{num(i + 1)}</span>
-                  {label}
-                </span>
-                {i < order.length - 1 && <ChevronRight aria-hidden className="size-4 text-muted" />}
-              </li>
-            ))}
-          </ol>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-base font-bold">{t("উত্তরের ক্রম")}</h2>
+          <p className="text-xs text-muted">{t("প্রথম যে নিয়ম মেলে, শুধু সেটাই উত্তর দেয়")}</p>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়; গ্রাহক আবার লিখলে কয়েক মিনিট অপেক্ষা করে, কেউ উত্তর না দিলে bot আবার উত্তর দেয় (নিচে মিনিট ঠিক করুন)।")}</p>
+        <ol className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-sm font-semibold">
+          {order.map((label, i) => (
+            <li key={label} className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-2.5 py-1.5">
+                <span className="text-xs font-bold tabular-nums text-brand">{pad(i + 1)}</span>
+                {label}
+              </span>
+              {i < order.length - 1 && <ChevronRight aria-hidden className="size-4 text-muted" />}
+            </li>
+          ))}
+        </ol>
+        <details className="group mt-3 text-sm">
+          <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 font-semibold text-muted transition-colors hover:text-fg [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+            {t("উত্তরের ক্রম কীভাবে কাজ করে")}
+          </summary>
+          <p className="mt-1 max-w-3xl pl-6 leading-relaxed text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়; গ্রাহক আবার লিখলে কয়েক মিনিট অপেক্ষা করে, কেউ উত্তর না দিলে bot আবার উত্তর দেয় (নিচে মিনিট ঠিক করুন)।")}</p>
+        </details>
       </Card>
 
-      {/* Jump links to each block. */}
-      <nav aria-label={t("অটোমেশন")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 no-scrollbar">
-        {nav.map((n) => (
-          <a key={n.href} href={n.href} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-sm font-semibold text-muted shadow-card transition-colors hover:border-brand/50 hover:bg-brand-soft hover:text-brand">
-            {n.icon}
-            {n.label}
-          </a>
+      {/* Tabs: plain links, so each tab is a server render and survives a form post. */}
+      <nav aria-label={t("অটোমেশন")} className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1 no-scrollbar">
+        {tabs.map((x) => (
+          <Link
+            key={x.id}
+            href={`?tab=${x.id}`}
+            scroll={false}
+            aria-current={tab === x.id ? "page" : undefined}
+            className={cn(
+              "-mb-px inline-flex min-h-11 shrink-0 items-center border-b-2 px-3 text-sm font-semibold transition-colors",
+              tab === x.id ? "border-brand text-brand" : "border-transparent text-muted hover:text-fg",
+            )}
+          >
+            {x.label}
+          </Link>
         ))}
       </nav>
 
-      {/* ---- Bot on/off ---- */}
-      <Block
-        id="bot"
-        icon={<Bot className="size-5" />}
-        title={t("Bot চালু/বন্ধ")}
-        status={<Badge tone={chs.some((c) => c.botEnabled) ? "success" : "neutral"}>{t("চালু")} {num(chs.filter((c) => c.botEnabled).length)}/{num(chs.length)}</Badge>}
-        t={t}
-        info={
-          <>
-            <p>{t("নতুন চ্যানেল bot বন্ধ অবস্থায় শুরু হয়। মানুষ (ফোন/পেজ ইনবক্স/CRM) উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।")}</p>
-            <p>{t("‘শুধু অফিস বন্ধের সময়’ মানে অফিস সময়ের বাইরে ও ছুটির দিনে bot উত্তর দেয়, অফিস খোলা থাকলে শুধু মানুষ। আসল নম্বরে প্রথমে এটা চালান, কিছুদিন দেখে ‘সবসময় চালু’ করুন।")}</p>
-          </>
-        }
-      >
-        {chs.length === 0 ? (
-          <p className="text-sm text-muted">{t("কোনো চ্যানেল নেই।")}</p>
-        ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-            {chs.map((c) => {
-              const mode = botModeOf(c);
-              return (
-                <li key={c.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-4 sm:px-4">
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                    <ChannelBadge type={c.type} />
-                    <span className="min-w-0 truncate font-semibold">{c.name}</span>
-                    {c.isTest && <Badge>{t("টেস্ট")}</Badge>}
-                    <Badge tone={MODE_TONE[mode]}>{modeLabel(mode, t)}</Badge>
-                  </div>
-                  <form action={setBotModeAction} className="flex items-center gap-2 sm:w-80">
-                    <input type="hidden" name="channelId" value={c.id} />
-                    {/* key: React resets the form after the action, so remount to show the new server value */}
-                    <select key={mode} name="mode" defaultValue={mode} aria-label={t("bot-এর মোড")} className={cn(fieldClass, "min-h-10 min-w-0 flex-1 py-1")}>
-                      <option value="off">{t("বন্ধ আছে")}</option>
-                      <option value="after_hours">{t("শুধু অফিস বন্ধের সময়")}</option>
-                      <option value="always">{t("সবসময় চালু")}</option>
-                    </select>
-                    <button type="submit" className={buttonClass("secondary", "md")}>{t("সেট")}</button>
-                  </form>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div className="grid gap-4 md:grid-cols-2">
-          <form key={botName} action={setBotNameAction} className="rounded-xl border border-border p-4">
-            <Field label={t("bot-এর নাম")} hint={t("bot-এর মেসেজের ওপরে ইনবক্সে দেখায়, আর AI গ্রাহককে এই নামে নিজের পরিচয় দেয়।")}>
-              <div className="flex items-center gap-2">
-                <input name="name" required maxLength={MAX_BOT_NAME_CHARS} defaultValue={botName} className={cn(fieldClass, "min-h-10 min-w-0 flex-1 py-1")} />
-                <button type="submit" className={buttonClass("secondary", "md")}>{t("সংরক্ষণ")}</button>
-              </div>
-            </Field>
-          </form>
-          <form key={waitMinutes} action={setHumanWaitAction} className="rounded-xl border border-border p-4">
-            <Field
-              label={t("মানুষের জন্য অপেক্ষা (মিনিট)")}
-              hint={t("গ্রাহক লিখলে AI এবং মানুষের হাতে থাকা কথোপকথনে bot এত মিনিট অপেক্ষা করে। এর মধ্যে কেউ উত্তর দিলে bot চুপ থাকে; কেউ না দিলে bot উত্তর দেয়। ০ দিলে অপেক্ষা নেই। ‘মানুষ দরকার’ চিহ্নিত কথোপকথনে bot চালু হয় না।")}
+      {/* ---- Bot settings ---- */}
+      {tab === "bot" && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <Panel
+              title={t("চ্যানেলে bot")}
+              subtitle={t("কোন চ্যানেলে bot উত্তর দেবে, ঠিক করুন।")}
+              badge={<Badge tone={botOn > 0 ? "success" : "neutral"}>{t("{n}টি চালু", { n: num(botOn) })}</Badge>}
             >
-              <div className="flex items-center gap-2">
-                <input name="minutes" type="number" inputMode="numeric" min={0} max={MAX_HUMAN_WAIT_MINUTES} step={1} required defaultValue={waitMinutes} className={cn(fieldClass, "min-h-10 w-28 py-1")} />
-                <button type="submit" className={buttonClass("secondary", "md")}>{t("সংরক্ষণ")}</button>
+              {chs.length === 0 ? (
+                <p className="pt-4 text-sm text-muted">{t("কোনো চ্যানেল নেই।")}</p>
+              ) : (
+                // key: React resets the form after the action, so remount to show the new server values
+                <form key={chs.map((c) => botModeOf(c)).join()} action={setBotModesAction}>
+                  <ul className="divide-y divide-border">
+                    {chs.map((c) => {
+                      const mode = botModeOf(c);
+                      const wa = c.type === "whatsapp";
+                      return (
+                        <li key={c.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:gap-4">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                            <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", wa ? "bg-whatsapp-soft text-whatsapp" : "bg-messenger-soft text-messenger")}>
+                              <MessageCircle className="size-5" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold">{c.name}</p>
+                              <p className="text-xs text-muted">
+                                {wa ? "WhatsApp" : "Messenger"}
+                                {c.isTest && <> · {t("টেস্ট")}</>}
+                              </p>
+                            </div>
+                          </div>
+                          <select name={`mode:${c.id}`} defaultValue={mode} aria-label={t("{name}-এ bot-এর মোড", { name: c.name })} className={cn(fieldClass, "min-h-11 sm:w-56")}>
+                            <option value="off">{t("বন্ধ আছে")}</option>
+                            <option value="after_hours">{t("শুধু অফিস বন্ধের সময়")}</option>
+                            <option value="always">{t("সবসময় চালু")}</option>
+                          </select>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="flex justify-end border-t border-border pt-4">
+                    <button type="submit" className={buttonClass("primary", "md")}>{t("চ্যানেলের সেটিং সংরক্ষণ")}</button>
+                  </div>
+                </form>
+              )}
+            </Panel>
+
+            <Panel title={t("Bot-এর পরিচয় ও মানুষের হাতে দেওয়া")} subtitle={t("bot কোন নামে দেখাবে, আর মানুষের জন্য কতক্ষণ অপেক্ষা করবে।")}>
+              <form key={`${botName}|${waitMinutes}`} action={setBotPreferencesAction} className="flex flex-col gap-4 pt-4">
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Field label={t("bot-এর নাম")} hint={t("bot-এর মেসেজের ওপরে ইনবক্সে দেখায়, আর AI গ্রাহককে এই নামে নিজের পরিচয় দেয়।")}>
+                    <input name="name" required maxLength={MAX_BOT_NAME_CHARS} defaultValue={botName} className={fieldClass} />
+                  </Field>
+                  <Field label={t("মানুষের জন্য অপেক্ষা (মিনিট)")} hint={t("গ্রাহক লিখলে bot এত মিনিট অপেক্ষা করে; এর মধ্যে কেউ উত্তর দিলে bot চুপ থাকে। ০ দিলে অপেক্ষা নেই।")}>
+                    <input name="minutes" type="number" inputMode="numeric" min={0} max={MAX_HUMAN_WAIT_MINUTES} step={1} required defaultValue={waitMinutes} className={fieldClass} />
+                  </Field>
+                </div>
+                <p className="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-3 text-sm text-warning">
+                  <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  {t("‘মানুষ দরকার’ চিহ্নিত কথোপকথনে bot কখনো দায়িত্ব নেয় না।")}
+                </p>
+                <div className="flex justify-end border-t border-border pt-4">
+                  <button type="submit" className={buttonClass("primary", "md")}>{t("পছন্দ সংরক্ষণ")}</button>
+                </div>
+              </form>
+            </Panel>
+
+            <details className="group rounded-2xl border border-border bg-surface-2/50 text-sm">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 font-semibold text-muted transition-colors hover:text-fg [&::-webkit-details-marker]:hidden">
+                <Info aria-hidden className="size-4 shrink-0" />
+                {t("bot-এর মোড কীভাবে কাজ করে?")}
+                <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="space-y-2 px-4 pb-4 leading-relaxed text-muted">
+                <p>{t("নতুন চ্যানেল bot বন্ধ অবস্থায় শুরু হয়। মানুষ (ফোন/পেজ ইনবক্স/CRM) উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।")}</p>
+                <p>{t("‘শুধু অফিস বন্ধের সময়’ মানে অফিস সময়ের বাইরে ও ছুটির দিনে bot উত্তর দেয়, অফিস খোলা থাকলে শুধু মানুষ। আসল নম্বরে প্রথমে এটা চালান, কিছুদিন দেখে ‘সবসময় চালু’ করুন।")}</p>
               </div>
-            </Field>
-          </form>
+            </details>
+          </div>
+
+          <Card className="p-4 sm:p-5 lg:sticky lg:top-4">
+            <h2 className="text-base font-bold">{t("এক নজরে অটোমেশন")}</h2>
+            <p className="mt-0.5 text-sm text-muted">{t("প্রতিটা উত্তরের ধরন আলাদা করে সাজান।")}</p>
+            <ul className="mt-3 divide-y divide-border">
+              {overview.map((o) => (
+                <li key={o.href} className="flex items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-semibold">{o.title}</p>
+                    {o.status}
+                  </div>
+                  <Link href={o.href} scroll={false} className="inline-flex min-h-10 shrink-0 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft">
+                    {o.action}
+                    <ChevronRight aria-hidden className="size-4" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
         </div>
-      </Block>
+      )}
 
       {/* ---- Fixed messages: welcome, after hours, voice ---- */}
-      <div id="messages" className="grid scroll-mt-20 items-stretch gap-6 lg:grid-cols-2 2xl:grid-cols-3">
-        <MessageCard
-          kind="welcome"
-          icon={<Hand className="size-5" />}
-          title={t("স্বাগত মেসেজ")}
-          hint={t("নতুন গ্রাহকের প্রথম মেসেজে, বা অনেকদিন পর ফিরে এলে (৭২ ঘণ্টা)।")}
-          text={textOf(welcome)}
-          enabled={welcome?.row.enabled ?? true}
-          saved={!!welcome}
-          t={t}
-        />
+      {tab === "replies" && (
+        <div className="grid items-stretch gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+          <MessageCard
+            id="welcome"
+            kind="welcome"
+            icon={<Hand className="size-5" />}
+            title={t("স্বাগত মেসেজ")}
+            hint={t("নতুন গ্রাহকের প্রথম মেসেজে, বা অনেকদিন পর ফিরে এলে (৭২ ঘণ্টা)।")}
+            text={textOf(welcome)}
+            enabled={welcome?.row.enabled ?? true}
+            saved={!!welcome}
+            t={t}
+          />
 
-        <MessageCard
-          kind="office_hours"
-          icon={<Moon className="size-5" />}
-          title={t("অফিস সময়ের বাইরে")}
-          hint={t("অফিস সময়: {open}–{close} ({tz})। এর বাইরে এই মেসেজ যায় (১২ ঘণ্টায় একবার)।", { open: hours.open, close: hours.close, tz: hours.tz })}
-          text={textOf(office)}
-          enabled={office?.row.enabled ?? true}
-          saved={!!office}
-          t={t}
-        >
-          <p className="flex items-center gap-2 rounded-xl bg-surface-2/70 px-3 py-2 text-sm text-muted">
-            <CalendarDays aria-hidden className="size-4 shrink-0" />
-            <span>
-              {t("ছুটির দিনের আলাদা বার্তা")}{" "}
-              <Link href="/settings/holidays" className="font-semibold text-brand hover:underline">{t("ছুটির দিন")}</Link> {t("পেজে।")}
-            </span>
-          </p>
-        </MessageCard>
+          <MessageCard
+            id="office"
+            kind="office_hours"
+            icon={<Moon className="size-5" />}
+            title={t("অফিস সময়ের বাইরে")}
+            hint={t("অফিস সময়: {open}–{close} ({tz})। এর বাইরে এই মেসেজ যায় (১২ ঘণ্টায় একবার)।", { open: hours.open, close: hours.close, tz: hours.tz })}
+            text={textOf(office)}
+            enabled={office?.row.enabled ?? true}
+            saved={!!office}
+            t={t}
+          >
+            <p className="flex items-center gap-2 rounded-xl bg-surface-2/70 px-3 py-2 text-sm text-muted">
+              <CalendarDays aria-hidden className="size-4 shrink-0" />
+              <span>
+                {t("ছুটির দিনের আলাদা বার্তা")}{" "}
+                <Link href="/settings/holidays" className="font-semibold text-brand hover:underline">{t("ছুটির দিন")}</Link> {t("পেজে।")}
+              </span>
+            </p>
+          </MessageCard>
 
-        <Block
-          icon={<Mic className="size-5" />}
-          title={t("ভয়েস মেসেজ পেলে")}
-          status={<OnOff on={voice.enabled} t={t} />}
-          t={t}
-          className="lg:col-span-2 2xl:col-span-1"
-          info={<p>{t("AI ভয়েস শুনতে পারে না। গ্রাহক ভয়েস পাঠালে চ্যাটে “মানুষ দরকার” চিহ্ন বসে, আর মানুষের জন্য অপেক্ষার সময়ের মধ্যে কেউ উত্তর না দিলে গ্রাহক এই বার্তা পান; পরপর কয়েকটা ভয়েসে একবারই, যতক্ষণ না কেউ উত্তর দেন। স্বাগত ও অফিস-সময়ের নোটিসের বদলে এটাই যায়।")}</p>}
-        >
-          <form key={JSON.stringify(voice)} action={setVoiceReplyAction} className="flex flex-1 flex-col gap-4">
-            <Field label={t("গ্রাহককে যে বার্তা যাবে")}>
-              <textarea name="text" rows={4} maxLength={MAX_VOICE_REPLY_CHARS} required defaultValue={voice.text} className={fieldClass} />
-            </Field>
-            <SaveRow enabled={voice.enabled} t={t} />
-          </form>
-        </Block>
-      </div>
+          <Block
+            id="voice"
+            icon={<Mic className="size-5" />}
+            title={t("ভয়েস মেসেজ পেলে")}
+            status={<OnOff on={voice.enabled} t={t} />}
+            t={t}
+            className="lg:col-span-2 2xl:col-span-1"
+            info={<p>{t("AI ভয়েস শুনতে পারে না। গ্রাহক ভয়েস পাঠালে চ্যাটে “মানুষ দরকার” চিহ্ন বসে, আর মানুষের জন্য অপেক্ষার সময়ের মধ্যে কেউ উত্তর না দিলে গ্রাহক এই বার্তা পান; পরপর কয়েকটা ভয়েসে একবারই, যতক্ষণ না কেউ উত্তর দেন। স্বাগত ও অফিস-সময়ের নোটিসের বদলে এটাই যায়।")}</p>}
+          >
+            <form key={JSON.stringify(voice)} action={setVoiceReplyAction} className="flex flex-1 flex-col gap-4">
+              <Field label={t("গ্রাহককে যে বার্তা যাবে")}>
+                <textarea name="text" rows={4} maxLength={MAX_VOICE_REPLY_CHARS} required defaultValue={voice.text} className={fieldClass} />
+              </Field>
+              <SaveRow enabled={voice.enabled} t={t} />
+            </form>
+          </Block>
+        </div>
+      )}
 
       {/* ---- Keyword replies ---- */}
+      {tab === "keywords" && (
       <Block
         id="keywords"
         icon={<KeyRound className="size-5" />}
@@ -439,8 +516,10 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           </div>
         </form>
       </Block>
+      )}
 
       {/* ---- Broadcast consent ---- */}
+      {tab === "consent" && (
       <Block
         id="consent"
         icon={<MessageSquareHeart className="size-5" />}
@@ -505,7 +584,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <SaveRow enabled={consentOn} t={t} />
         </form>
       </Block>
+      )}
     </PageShell>
   );
 }
-

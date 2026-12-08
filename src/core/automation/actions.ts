@@ -27,7 +27,7 @@ export async function saveSimpleAction(formData: FormData): Promise<void> {
 
 /** Shows a keyword-form problem on the page (the page only displays messages it knows). */
 function keywordFailed(error: string): never {
-  redirect(`/settings/automations?kwerr=${encodeURIComponent(error)}#keywords`);
+  redirect(`/settings/automations?tab=keywords&kwerr=${encodeURIComponent(error)}`);
 }
 
 /** The attached picture/video, stored; undefined when no file was chosen. */
@@ -52,7 +52,7 @@ export async function addKeywordAction(formData: FormData): Promise<void> {
   });
   done();
   if (!r.ok) keywordFailed(r.error);
-  redirect("/settings/automations#keywords"); // also clears an earlier error from the URL
+  redirect("/settings/automations?tab=keywords"); // also clears an earlier error from the URL
 }
 
 export async function updateKeywordAction(formData: FormData): Promise<void> {
@@ -69,7 +69,7 @@ export async function updateKeywordAction(formData: FormData): Promise<void> {
   });
   done();
   if (!r.ok) keywordFailed(r.error);
-  redirect("/settings/automations#keywords"); // also clears an earlier error from the URL
+  redirect("/settings/automations?tab=keywords"); // also clears an earlier error from the URL
 }
 
 export async function deleteAutomationAction(formData: FormData): Promise<void> {
@@ -86,10 +86,22 @@ export async function toggleAutomationAction(formData: FormData): Promise<void> 
   done();
 }
 
-export async function setBotModeAction(formData: FormData): Promise<void> {
+/** Every channel's bot mode from one form: fields named mode:<channelId>. */
+export async function setBotModesAction(formData: FormData): Promise<void> {
   await requireRole("admin");
-  const i = id.safeParse(formData.get("channelId"));
-  if (i.success) await setBotMode(db, i.data, String(formData.get("mode") ?? ""));
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("mode:")) continue;
+    const i = id.safeParse(key.slice(5));
+    if (i.success) await setBotMode(db, i.data, String(value));
+  }
+  done();
+}
+
+/** The bot's name and the wait for a person, saved together. */
+export async function setBotPreferencesAction(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  await setBotName(db, formData.get("name"));
+  await setHumanWaitMinutes(db, formData.get("minutes"));
   done();
 }
 
@@ -109,20 +121,9 @@ export async function saveConsentAction(formData: FormData): Promise<void> {
   done();
 }
 
-export async function setHumanWaitAction(formData: FormData): Promise<void> {
-  await requireRole("admin");
-  await setHumanWaitMinutes(db, formData.get("minutes"));
-  done();
-}
-
 export async function setVoiceReplyAction(formData: FormData): Promise<void> {
   await requireRole("admin");
   await setVoiceReplySettings(db, { enabled: formData.get("enabled") === "on", text: formData.get("text") });
   done();
 }
 
-export async function setBotNameAction(formData: FormData): Promise<void> {
-  await requireRole("admin");
-  await setBotName(db, formData.get("name"));
-  done();
-}
