@@ -401,7 +401,16 @@ describe("engine: AI priority", () => {
 describe("knowledge admin", () => {
   it("adds, updates, toggles and deletes articles with validation", async () => {
     expect((await addArticle(t.db, { title: " ", content: "x" })).ok).toBe(false);
-    expect((await addArticle(t.db, { title: "t", content: "x".repeat(10_001) })).ok).toBe(false);
+    expect((await addArticle(t.db, { title: "t", content: "x".repeat(30_001) })).ok).toBe(false);
+    // A long history fits, and browser line breaks (CR LF) count as one character each:
+    // 30,898 characters as submitted, 29,869 as typed.
+    const history = Array.from({ length: 1030 }, () => "ক".repeat(28)).join("\r\n");
+    expect(history.length).toBeGreaterThan(30_000);
+    expect((await addArticle(t.db, { title: "ইতিহাস", content: history })).ok).toBe(true);
+    const saved = (await t.db.select().from(schema.knowledgeBase)).find((a) => a.title === "ইতিহাস")!;
+    expect(saved.content).not.toContain("\r");
+    expect(saved.content.length).toBe(29_869);
+    await deleteArticle(t.db, saved.id);
     expect((await addArticle(t.db, { title: "ভর্তি", content: "১–১০ তারিখ" })).ok).toBe(true);
     const row = (await t.db.select().from(schema.knowledgeBase)).find((a) => a.title === "ভর্তি")!;
     expect((await updateArticle(t.db, row.id, { title: "ভর্তি", content: "১–১৫ তারিখ" })).ok).toBe(true);

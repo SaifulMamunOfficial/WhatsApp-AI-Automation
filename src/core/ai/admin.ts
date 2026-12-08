@@ -4,16 +4,17 @@ import * as schema from "@/db/schema";
 import { aiConfig, DEFAULT_HANDOFF_TEXT } from "@/core/automation/config";
 import type { Db } from "@/core/inbox/ingest";
 import { parseAiInstructions, setAiInstructions } from "./instructions";
+import { MAX_ARTICLE_CHARS, MAX_ARTICLE_TITLE_CHARS, normalizeLineBreaks } from "./limits";
 
 // Admin-side changes to the knowledge base and the AI bot switch.
 
 export type AdminResult = { ok: true } | { ok: false; error: string };
 
 const article = z.object({
-  title: z.string().trim().min(1).max(200),
-  content: z.string().trim().min(1).max(10_000),
+  title: z.string().trim().min(1).max(MAX_ARTICLE_TITLE_CHARS),
+  content: z.string().transform(normalizeLineBreaks).pipe(z.string().trim().min(1).max(MAX_ARTICLE_CHARS)),
 });
-const BAD_ARTICLE = "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ১০০০০ অক্ষর) দিতে হবে।";
+const BAD_ARTICLE = "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ৩০০০০ অক্ষর) দিতে হবে।";
 
 export async function addArticle(db: Db, input: { title: string; content: string }): Promise<AdminResult> {
   const p = article.safeParse(input);

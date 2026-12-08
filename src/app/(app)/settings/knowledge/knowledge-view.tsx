@@ -7,6 +7,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { Modal } from "@/components/modal";
 import { Alert, Badge, Card, EmptyState, Field, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
 import { addArticleAction, deleteArticleAction, saveAiSettingsAction, toggleArticleAction, updateArticleAction, type KnowledgeFormState } from "@/core/ai/actions";
+import { MAX_ARTICLE_CHARS, MAX_ARTICLE_TITLE_CHARS } from "@/core/ai/limits";
 import { useI18n } from "@/lib/i18n/client";
 
 export interface ArticleView {
@@ -28,8 +29,11 @@ export interface AiSettingsView {
 }
 
 function ArticleForm({ article, onClose }: { article?: ArticleView; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, num } = useI18n();
   const [state, action, pending] = useActionState<KnowledgeFormState, FormData>(article ? updateArticleAction : addArticleAction, {});
+  // Controlled, so a refused save (React resets the form after the action) keeps what was typed.
+  const [title, setTitle] = useState(article?.title ?? "");
+  const [content, setContent] = useState(article?.content ?? "");
   useEffect(() => {
     if (state.okAt) onClose();
   }, [state.okAt, onClose]);
@@ -38,11 +42,14 @@ function ArticleForm({ article, onClose }: { article?: ArticleView; onClose: () 
     <form action={action} className="space-y-3">
       {article && <input type="hidden" name="id" value={article.id} />}
       <Field label={t("শিরোনাম")}>
-        <input name="title" required maxLength={200} autoFocus defaultValue={article?.title} placeholder={t("শিরোনাম (যেমন: কোর্স ফি)")} className={fieldClass} />
+        <input name="title" required maxLength={MAX_ARTICLE_TITLE_CHARS} autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("শিরোনাম (যেমন: কোর্স ফি)")} className={fieldClass} />
       </Field>
       <Field label={t("বিস্তারিত তথ্য")} hint={t("bot শুধু এখানে যা লেখা আছে সেটুকুই বলবে, তাই দাম/তারিখ সঠিক রাখুন।")}>
-        <textarea name="content" required rows={8} maxLength={10000} defaultValue={article?.content} className={fieldClass} />
+        <textarea name="content" required rows={8} maxLength={MAX_ARTICLE_CHARS} value={content} onChange={(e) => setContent(e.target.value)} className={fieldClass} />
       </Field>
+      <p className={cn("-mt-1 text-right text-xs", content.length >= MAX_ARTICLE_CHARS ? "text-danger" : "text-muted")}>
+        {t("{n} / {m} অক্ষর", { n: num(content.length), m: num(MAX_ARTICLE_CHARS) })}
+      </p>
       {state.error && <Alert tone="danger">{t(state.error)}</Alert>}
       <div className="flex flex-wrap justify-end gap-2 pt-1">
         <button type="button" onClick={onClose} className={buttonClass("secondary", "md")}>{t("বাতিল করুন")}</button>
