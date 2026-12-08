@@ -9,7 +9,7 @@ import { queueSummary } from "@/core/jobs/queue";
 import { db } from "@/db";
 import { Alert, Badge, Card, PageHeader, PageShell, StatCard } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
-import { ProviderCard, type ProviderView } from "./provider-card";
+import { ProviderTable, type ProviderView } from "./provider-table";
 
 export const metadata = { title: "Configuration — Saimum CRM" };
 
@@ -21,10 +21,11 @@ export default function ConfigurationPage() {
   );
 }
 
-const META: Record<ProviderView["provider"], Pick<ProviderView, "label" | "vendor" | "keyUrl">> = {
-  anthropic: { label: "Claude", vendor: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys" },
-  openai: { label: "ChatGPT", vendor: "OpenAI", keyUrl: "https://platform.openai.com/api-keys" },
-  gemini: { label: "Gemini", vendor: "Google", keyUrl: "https://aistudio.google.com/apikey" },
+// Models offered in the picker; any other id can still be typed. The first is the code's default.
+const META: Record<ProviderView["provider"], Pick<ProviderView, "label" | "vendor" | "keyUrl" | "models">> = {
+  anthropic: { label: "Claude", vendor: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys", models: ["claude-haiku-5-5", "claude-sonnet-5-5"] },
+  openai: { label: "ChatGPT", vendor: "OpenAI", keyUrl: "https://platform.openai.com/api-keys", models: ["gpt-4o-mini", "gpt-4o"] },
+  gemini: { label: "Gemini", vendor: "Google", keyUrl: "https://aistudio.google.com/apikey", models: ["gemini-3.8-flash", "gemini-2.5-flash"] },
 };
 
 async function Content() {
@@ -50,19 +51,8 @@ async function Content() {
       {!anyKey && <Alert tone="warning">{t("কোনো API key নেই, তাই AI উত্তর বন্ধ আছে। স্বাগত মেসেজ, অফিস সময়ের নোটিস ও keyword মেনু AI ছাড়াই চলে।")}</Alert>}
       {anyKey && !anyActive && <Alert tone="info">{t("কোনো provider ‘চালু’ করা নেই; সার্ভারের .env-এর key (থাকলে) ব্যবহার হবে।")}</Alert>}
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-bold">{t("AI provider ও API key")}</h2>
-          <p className="max-w-prose text-sm text-muted">
-            {t("Key সার্ভারে এনক্রিপ্ট করে রাখা হয় এবং এখানে আর কখনো দেখানো হয় না (শুধু শেষ ৪ অক্ষর)। একবারে একটাই provider চালু থাকে।")}
-          </p>
-        </div>
-        <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {statuses.map((s) => (
-            <ProviderCard key={s.provider} p={{ ...s, ...META[s.provider] }} />
-          ))}
-        </div>
-      </section>
+      <ProviderTable providers={statuses.map((s) => ({ ...s, ...META[s.provider] }))} />
+
 
       {lastAiError && (
         <Alert tone="warning">
