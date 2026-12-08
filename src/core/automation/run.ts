@@ -14,6 +14,7 @@ import { botDueAt, getHumanWaitMinutes, humanRepliedSince, liftPause, newerCusto
 import { enqueue } from "@/core/jobs/queue";
 import { getBotName } from "./bot-name";
 import { consentTapReply } from "./consent";
+import { getVoiceReplySettings } from "./voice";
 import { recordAiError } from "@/core/ai/last-error";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
@@ -127,8 +128,21 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
     .from(schema.holidays)
     .where(eq(schema.holidays.enabled, true));
 
-  const ctx = baseCtx(row, inboundCount, previous?.at ?? null, lastBot?.at ?? null, deps, aiAvailable, holidayRows);
+  const ctx = { ...baseCtx(row, inboundCount, previous?.at ?? null, lastBot?.at ?? null, deps, aiAvailable, holidayRows), voice: await getVoiceReplySettings(db) };
   const decision = decideAutomation(automations, ctx);
+
+  if (decision.action === "voice") {
+    // Staff see it at once; the customer hears from us only if nobody answers within the wait.
+    if (now < dueAt) {
+      await markNeedsHuman(db, conversation.id, { pauseBot: false });
+      return { decision: { action: "none", reason: "waiting_for_human" }, deferUntil: dueAt };
+    }
+    if (await humanRepliedSince(db, conversation.id, message.sentAt)) return { decision: { action: "none", reason: "human_replied" } };
+    await markNeedsHuman(db, conversation.id, { pauseBot: false });
+    // Several voice notes in a row get the notice once, until a person writes.
+    if (await noticeAlreadySent(db, conversation.id, decision.text)) return { decision };
+    return { decision, sent: await sendReply(db, deps.send, { conversationId: conversation.id, text: decision.text, sender: "bot" }) };
+  }
 
   if (decision.action === "ai" && provider) {
     // The AI waits for a person first: someone online answers themselves, and their reply pauses the bot.
@@ -177,7 +191,7 @@ async function runAi(
     await markNeedsHuman(db, conversationId, { pauseBot: true });
     // The customer is told once per wait for a person: if the bot already said it and no person has
     // written since, saying it again (however the bot came back) only annoys them.
-    if (await handoffAlreadySent(db, conversationId, decision.handoffText)) return { decision, ai: outcome };
+    if (await noticeAlreadySent(db, conversationId, decision.handoffText)) return { decision, ai: outcome };
     const sent = await sendReply(db, deps.send, { conversationId, text: decision.handoffText, sender: "bot" });
     return { decision, sent, ai: outcome };
   };
@@ -221,13 +235,13 @@ async function runAi(
   return { decision: fallback, sent, ai: result };
 }
 
-/** Has the bot sent this handoff message after the last message a person (not the bot) sent here? */
-async function handoffAlreadySent(db: Db, conversationId: string, handoffText: string): Promise<boolean> {
+/** Has the bot sent this notice (handoff / voice) after the last message a person (not the bot) sent here? */
+async function noticeAlreadySent(db: Db, conversationId: string, text: string): Promise<boolean> {
   const m = schema.messages;
   const [lastHandoff] = await db
     .select({ at: m.sentAt })
     .from(m)
-    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, true), eq(m.body, handoffText), ne(m.status, "failed")))
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, true), eq(m.body, text), ne(m.status, "failed")))
     .orderBy(desc(m.sentAt))
     .limit(1);
   if (!lastHandoff) return false;

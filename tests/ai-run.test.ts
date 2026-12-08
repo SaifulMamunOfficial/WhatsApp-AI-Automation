@@ -16,6 +16,7 @@ import { buildSystemPrompt } from "@/core/ai/answer";
 import { getAiInstructions } from "@/core/ai/instructions";
 import { subscribeInbox, type InboxEvent } from "@/core/inbox/events";
 import { getLastAiError } from "@/core/ai/last-error";
+import { DEFAULT_VOICE_REPLY_TEXT, getVoiceReplySettings, setVoiceReplySettings } from "@/core/automation/voice";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -204,6 +205,67 @@ describe("AI bot", () => {
     // A real reply typed on the phone still pauses the bot and clears the flag.
     await ingestEvents(t.db, { statuses: [], messages: [{ ...inbound("আসছি", "phone1"), direction: "outbound", source: "phone_app", contactName: undefined, timestamp: NOW }] });
     expect(await conv()).toMatchObject({ needsHuman: false, botPaused: true });
+  });
+
+  it("a voice message is flagged for a person and the customer is told once, until a person writes", async () => {
+    const voice = (id: string, ts: number): NormalizedMessage => ({ ...inbound("", id, ts), type: "audio", text: undefined });
+    const { send, complete, receive } = setup(ANSWER);
+    await receive(voice("v1", NOW.getTime() - 90_000));
+    expect(complete).not.toHaveBeenCalled(); // the AI cannot hear it
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].text).toBe(DEFAULT_VOICE_REPLY_TEXT); // instead of the welcome
+    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: false });
+
+    await receive(voice("v2", NOW.getTime() - 80_000));
+    expect(send).toHaveBeenCalledTimes(1); // not again
+    await receive(inbound("ফি কত?", "v3", NOW.getTime() - 70_000));
+    expect(send).toHaveBeenCalledTimes(2); // a written question still gets the AI's answer
+    expect(send.mock.calls[1][0].text).toBe("ফি ৫০০০ টাকা।");
+
+    // A person answered: the next voice message gets the notice again.
+    const [u] = await t.db.insert(schema.users).values({ email: "v@x.com", name: "V", passwordHash: "x", role: "agent" }).returning({ id: schema.users.id });
+    await sendReply(t.db, { adapterFor: () => ({ sendText: async () => ({ externalId: "vh1" }) }), now: () => new Date(NOW.getTime() + 1_000) }, { conversationId: (await conv()).id, text: "শুনছি", sender: "human", userId: u.id });
+    await t.db.update(schema.conversations).set({ botPaused: false });
+    const later = setup(ANSWER);
+    const at = new Date(NOW.getTime() + 10_000);
+    later.deps.now = () => at;
+    later.deps.send.now = () => at;
+    await later.receive(voice("v4", NOW.getTime() + 5_000));
+    expect(later.send).toHaveBeenCalledTimes(1);
+    expect(later.send.mock.calls[0][0].text).toBe(DEFAULT_VOICE_REPLY_TEXT);
+  });
+
+  it("a voice message alerts staff at once but waits for a person before telling the customer", async () => {
+    const { send, receive } = setup(ANSWER, 5);
+    await receive({ ...inbound("", "w1"), type: "audio", text: undefined }); // 1 minute old
+    expect(send).not.toHaveBeenCalled();
+    expect(await conv()).toMatchObject({ needsHuman: true });
+
+    // Someone answered within the wait: no notice, and the flag their reply cleared stays cleared.
+    const [u] = await t.db.insert(schema.users).values({ email: "w@x.com", name: "W", passwordHash: "x", role: "agent" }).returning({ id: schema.users.id });
+    await sendReply(t.db, { adapterFor: () => ({ sendText: async () => ({ externalId: "wh1" }) }), now: () => NOW }, { conversationId: (await conv()).id, text: "শুনছি", sender: "human", userId: u.id });
+    await t.db.update(schema.conversations).set({ botPaused: false });
+    const later = setup(ANSWER, 5);
+    later.deps.now = () => new Date(NOW.getTime() + 5 * 60_000);
+    const r = await runAutomationForMessage(t.db, later.deps, { conversationId: (await conv()).id, messageExternalId: "w1" });
+    expect(r.decision).toEqual({ action: "none", reason: "human_replied" });
+    expect(later.send).not.toHaveBeenCalled();
+    expect((await conv()).needsHuman).toBe(false);
+  });
+
+  it("admins can turn the voice notice off or change its text", async () => {
+    expect(await getVoiceReplySettings(t.db)).toEqual({ enabled: true, text: DEFAULT_VOICE_REPLY_TEXT });
+    expect((await setVoiceReplySettings(t.db, { enabled: true, text: "  " })).ok).toBe(false);
+    expect((await setVoiceReplySettings(t.db, { enabled: true, text: "x".repeat(1001) })).ok).toBe(false);
+    expect(await setVoiceReplySettings(t.db, { enabled: false, text: " ভয়েস পেয়েছি " })).toEqual({ ok: true });
+    expect(await getVoiceReplySettings(t.db)).toEqual({ enabled: false, text: "ভয়েস পেয়েছি" });
+
+    // Off: a first voice message gets the welcome again and is not flagged.
+    const { send, receive } = setup(ANSWER);
+    await receive({ ...inbound("", "off1"), type: "audio", text: undefined });
+    expect(send.mock.calls[0][0].text).toBe("স্বাগতম");
+    expect((await conv()).needsHuman).toBe(false);
+    await t.db.delete(schema.appMeta);
   });
 
   it("alerts open tabs once when a conversation first needs a person", async () => {

@@ -74,6 +74,10 @@ export const settings: Record<string, string> = {
   // Broadcast consent question
   "Broadcast-এর সম্মতি চাওয়া": "Ask for broadcast consent",
   "WhatsApp-এ কথোপকথন থেমে গেলে (গ্রাহকের শেষ মেসেজের নির্দিষ্ট মিনিট পরে) একবার দুটো বোতামসহ এই প্রশ্ন যায়; গ্রাহক মানুষের অপেক্ষায় থাকলে বা কেউ কথা বলতে থাকলে যায় না। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না, আর দুটোতেই নিচের উত্তর যায়; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।": "Once a WhatsApp conversation goes quiet (the set minutes after the customer's last message), this question goes once with two buttons; not while the customer waits for a person or someone is talking with them. “Yes” adds them to the broadcast list, “No” keeps them out, and either way the reply below is sent; they are never asked again. It works even with the bot off, and costs nothing.",
+  "ভয়েস মেসেজ পেলে": "When a voice message arrives",
+  "AI ভয়েস শুনতে পারে না। গ্রাহক ভয়েস পাঠালে চ্যাটে “মানুষ দরকার” চিহ্ন বসে, আর মানুষের জন্য অপেক্ষার সময়ের মধ্যে কেউ উত্তর না দিলে গ্রাহক এই বার্তা পান; পরপর কয়েকটা ভয়েসে একবারই, যতক্ষণ না কেউ উত্তর দেন। স্বাগত ও অফিস-সময়ের নোটিসের বদলে এটাই যায়।": "The AI cannot listen to voice messages. When a customer sends one, the chat is flagged “Needs a person”, and if nobody answers within the wait-for-a-person time the customer gets this message; once for several voice messages in a row, until someone answers. It goes instead of the welcome and the after-hours notice.",
+  "গ্রাহককে যে বার্তা যাবে": "Message sent to the customer",
+  "ভয়েস মেসেজের উত্তর ১–১০০০ অক্ষরের হতে হবে।": "The voice message reply must be 1–1000 characters.",
   "শিরোনাম (ঐচ্ছিক, সর্বোচ্চ ৬০ অক্ষর)": "Heading (optional, max 60 characters)",
   "নিচের ছোট লেখা (ঐচ্ছিক, সর্বোচ্চ ৬০ অক্ষর)": "Small text below (optional, max 60 characters)",
   "“হ্যাঁ” চাপলে উত্তর": "Reply when they tap “Yes”",

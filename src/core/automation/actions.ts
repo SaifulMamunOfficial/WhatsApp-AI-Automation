@@ -10,6 +10,7 @@ import { setHumanWaitMinutes } from "./bot-resume";
 import { addKeywordRule, deleteAutomation, saveConsentAutomation, saveSimpleAutomation, setAutomationEnabled, setBotMode, updateKeywordRule } from "./admin";
 import type { KeywordMedia } from "./config";
 import { storeKeywordFile } from "./keyword-media";
+import { setVoiceReplySettings } from "./voice";
 
 // All automation settings are admin-only; every action re-checks the role.
 
@@ -111,6 +112,12 @@ export async function saveConsentAction(formData: FormData): Promise<void> {
 export async function setHumanWaitAction(formData: FormData): Promise<void> {
   await requireRole("admin");
   await setHumanWaitMinutes(db, formData.get("minutes"));
+  done();
+}
+
+export async function setVoiceReplyAction(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  await setVoiceReplySettings(db, { enabled: formData.get("enabled") === "on", text: formData.get("text") });
   done();
 }
 

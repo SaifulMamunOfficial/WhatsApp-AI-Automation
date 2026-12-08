@@ -4,7 +4,8 @@ import { asc } from "drizzle-orm";
 import { Bot, ChevronRight, Film, Hand, ImageIcon, KeyRound, Moon } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
-import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotNameAction, setHumanWaitAction, toggleAutomationAction } from "@/core/automation/actions";
+import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotNameAction, setHumanWaitAction, setVoiceReplyAction, toggleAutomationAction } from "@/core/automation/actions";
+import { getVoiceReplySettings, MAX_VOICE_REPLY_CHARS } from "@/core/automation/voice";
 import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
 import { getBotName, MAX_BOT_NAME_CHARS } from "@/core/automation/bot-name";
 import { getHumanWaitMinutes, MAX_HUMAN_WAIT_MINUTES } from "@/core/automation/bot-resume";
@@ -89,6 +90,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : consentConfig.parse({});
   const consentOn = !!consentRow?.row.enabled;
   const waitMinutes = await getHumanWaitMinutes(db);
+  const voice = await getVoiceReplySettings(db);
   const botName = await getBotName(db);
   const hours = officeHoursFromEnv();
   const textOf = (p: typeof welcome) => (p?.a && "text" in p.a.config ? p.a.config.text : "");
@@ -204,6 +206,25 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               <Link href="/settings/holidays" className="font-semibold text-brand hover:underline">{t("ছুটির দিন")}</Link> {t("পেজে।")}
             </p>
           </MessageCard>
+
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold">{t("ভয়েস মেসেজ পেলে")}</h2>
+              <Badge tone={voice.enabled ? "success" : "neutral"}>{voice.enabled ? t("চালু") : t("বন্ধ আছে")}</Badge>
+            </div>
+            <p className="text-sm text-muted">
+              {t("AI ভয়েস শুনতে পারে না। গ্রাহক ভয়েস পাঠালে চ্যাটে “মানুষ দরকার” চিহ্ন বসে, আর মানুষের জন্য অপেক্ষার সময়ের মধ্যে কেউ উত্তর না দিলে গ্রাহক এই বার্তা পান; পরপর কয়েকটা ভয়েসে একবারই, যতক্ষণ না কেউ উত্তর দেন। স্বাগত ও অফিস-সময়ের নোটিসের বদলে এটাই যায়।")}
+            </p>
+            <form key={JSON.stringify(voice)} action={setVoiceReplyAction} className="space-y-3">
+              <Field label={t("গ্রাহককে যে বার্তা যাবে")}>
+                <textarea name="text" rows={3} maxLength={MAX_VOICE_REPLY_CHARS} required defaultValue={voice.text} className={fieldClass} />
+              </Field>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <input type="checkbox" name="enabled" defaultChecked={voice.enabled} className="size-4" /> {t("চালু")}
+              </label>
+              <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
+            </form>
+          </Card>
 
           <Card className="space-y-4 p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2">

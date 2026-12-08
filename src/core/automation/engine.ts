@@ -2,6 +2,7 @@ import type { Automation, KeywordMedia } from "./config";
 import { matchesKeyword } from "./text";
 import { activeHoliday, type Holiday } from "./holiday-rules";
 import { isWithinOfficeHours, type OfficeHours } from "./office-hours";
+import { isVoiceMessage } from "./voice";
 
 // Pure decision logic: given the facts, what (if anything) should the bot answer?
 // No database, no network. Everything that can go wrong in production is decided here
@@ -23,12 +24,16 @@ export interface AutomationContext {
   holidays?: Holiday[];
   /** An AI provider is configured and the knowledge base has articles. Defaults to false. */
   aiAvailable?: boolean;
+  /** What to do with a voice message (the AI cannot hear it). Off when missing. */
+  voice?: { enabled: boolean; text: string };
 }
 
 export type Decision =
   | { action: "reply"; text: string; automationId: string; kind: Automation["kind"] | "holiday"; /** Keyword rules: a picture/video sent with the text. */ media?: KeywordMedia }
   /** Ask the AI (grounded in the knowledge base); the runner handles answer/handoff/failure. */
   | { action: "ai"; automationId: string; handoffText: string; maxRepliesPerHour: number }
+  /** A voice message: flag it for a person and tell the customer once (the runner waits and dedupes). */
+  | { action: "voice"; text: string }
   | { action: "none"; reason: NoReplyReason };
 
 export type NoReplyReason =
@@ -43,7 +48,9 @@ export type NoReplyReason =
   /** The customer wrote again; the newer message gets the answer (run.ts). */
   | "newer_message"
   /** A tap on the broadcast-consent buttons: confirmed, not answered by the bot (run.ts). */
-  | "consent_reply";
+  | "consent_reply"
+  /** A person answered while the bot waited (run.ts). */
+  | "human_replied";
 
 /** After-hours notices are sent at most this often per conversation. */
 export const OFFICE_REPLY_COOLDOWN_MS = 12 * 60 * 60 * 1000;
@@ -71,6 +78,10 @@ export function decideAutomation(automations: Automation[], ctx: AutomationConte
     const closed = !isWithinOfficeHours(ctx.now, ctx.office) || !!activeHoliday(ctx.now, ctx.office.tz, ctx.holidays ?? []);
     if (!closed) return { action: "none", reason: "office_open" };
   }
+
+  // A voice message: nobody here can hear it but a person. Wins over the welcome and the notices,
+  // which would otherwise be the customer's only answer.
+  if (ctx.voice?.enabled && isVoiceMessage(ctx.message.type)) return { action: "voice", text: ctx.voice.text };
 
   const applicable = automations
     .filter((a) => a.channelId === null || a.channelId === ctx.channel.id)

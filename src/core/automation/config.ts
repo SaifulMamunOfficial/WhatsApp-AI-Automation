@@ -38,6 +38,8 @@ export const aiConfig = z.object({
 });
 
 export const DEFAULT_CONSENT_TEXT = "সাইমুম শিল্পীগোষ্ঠীর নতুন কোর্স, ভর্তির তথ্য আর বিশেষ খবর মাঝে মাঝে WhatsApp-এ পাঠাতে পারি?";
+/** Sent when a customer's voice message waits for a person (voice.ts). */
+export const DEFAULT_VOICE_REPLY_TEXT = "আপনার ভয়েস মেসেজ পেয়েছি, একজন প্রতিনিধি শুনে উত্তর দেবেন। দ্রুত উত্তর পেতে প্রশ্নটা লিখেও পাঠাতে পারেন।";
 export const DEFAULT_CONSENT_YES = "হ্যাঁ, পাঠান";
 export const DEFAULT_CONSENT_NO = "না, ধন্যবাদ";
 export const DEFAULT_CONSENT_HEADER = "নতুন কোর্স ও ভর্তির খবর";
