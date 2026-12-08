@@ -62,11 +62,12 @@ export function ExportContactsButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={buttonClass("secondary", "md", "gap-1.5")}
+        className={buttonClass("secondary", "md", "gap-1.5 max-sm:px-3")}
         title={t("কন্টাক্ট তালিকা CSV ফরম্যাটে নামান")}
+        aria-label={t("CSV এক্সপোর্ট")}
       >
         <Download aria-hidden className="size-4" />
-        <span>{t("CSV এক্সপোর্ট")}</span>
+        <span className="max-sm:hidden">{t("CSV এক্সপোর্ট")}</span>
       </button>
 
       <Modal

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft, ChevronRight, Search, Upload, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Upload, Users, X } from "lucide-react";
 import { z } from "zod";
 import { requireUser } from "@/core/auth/dal";
 import { createTagAction, deleteTagAction } from "@/core/contacts/actions";
@@ -11,7 +11,9 @@ import { formatListTime } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { Avatar, Card, EmptyState, PageHeader, TagChip, buttonClass, cn, fieldClass } from "@/components/ui";
 import { StagePill } from "@/components/stage-pill";
+import { ContactFilters } from "./contact-filters";
 import { ExportContactsButton } from "./export-contacts-button";
+import { TagsButton } from "./tags-button";
 
 export const metadata = { title: "Contacts — Saimum CRM" };
 
@@ -56,139 +58,10 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
     const qs = sp.toString();
     return qs ? `/contacts?${qs}` : "/contacts";
   };
-  const filtered = !!(p.q || p.tag || p.stage || p.channel);
   const now = new Date();
-  const channelTabs: { value: string | null; label: string }[] = [
-    { value: null, label: tr("সব") },
-    { value: "whatsapp", label: "WhatsApp" },
-    { value: "messenger", label: "Messenger" },
-  ];
 
-  return (
-    <div className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
-      <PageHeader
-        title={tr("কন্টাক্ট")}
-        description={tr("{n}টি কন্টাক্ট", { n: num(total) })}
-        actions={
-          user.role === "admin" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <ExportContactsButton stages={stages} currentFilters={{ q: p.q, stageId: p.stage }} />
-              <Link href="/contacts/import" className={buttonClass("secondary", "md")}>
-                <Upload aria-hidden className="size-4" />
-                {tr("CSV আমদানি")}
-              </Link>
-            </div>
-          )
-        }
-      />
-
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="min-w-0 space-y-4">
-          <Card className="space-y-3 p-3 sm:p-4">
-            <form action="/contacts" role="search" className="flex flex-wrap gap-2">
-              {p.channel && <input type="hidden" name="channel" value={p.channel} />}
-              <div className="relative min-w-48 flex-1">
-                <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
-                <input name="q" defaultValue={p.q ?? ""} maxLength={100} aria-label={tr("নাম বা নম্বর খুঁজুন")} placeholder={tr("নাম বা নম্বর খুঁজুন")} className={cn(fieldClass, "pl-10")} />
-              </div>
-              <select name="stage" defaultValue={p.stage ?? ""} aria-label={tr("স্টেজ")} className={cn(fieldClass, "!w-auto")}>
-                <option value="">{tr("সব স্টেজ")}</option>
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} {s.isDefault ? " (" + tr("ডিফল্ট") + ")" : ""}
-                  </option>
-                ))}
-              </select>
-              <select name="tag" defaultValue={p.tag ?? ""} aria-label={tr("ট্যাগ")} className={cn(fieldClass, "!w-auto")}>
-                <option value="">{tr("সব ট্যাগ")}</option>
-                {tags.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({num(t.count)})</option>
-                ))}
-              </select>
-              <button type="submit" className={buttonClass("primary", "md")}>{tr("খুঁজুন")}</button>
-            </form>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-label={tr("সব চ্যানেল")} className="inline-flex rounded-xl bg-surface-2 p-1">
-                {channelTabs.map((c) => {
-                  const active = (p.channel ?? null) === c.value;
-                  return (
-                    <Link
-                      key={c.label}
-                      href={href({ channel: c.value, page: null })}
-                      aria-current={active ? "true" : undefined}
-                      className={cn("inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-semibold transition-all duration-200", active ? "bg-surface text-brand shadow-card" : "text-muted hover:text-fg")}
-                    >
-                      {c.label}
-                    </Link>
-                  );
-                })}
-              </div>
-              {filtered && (
-                <Link href="/contacts" className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:text-brand">
-                  <X aria-hidden className="size-4" />
-                  {tr("ফিল্টার মুছুন")}
-                </Link>
-              )}
-            </div>
-          </Card>
-
-          <Card className="overflow-hidden">
-            {items.length === 0 ? (
-              <EmptyState icon={<Users aria-hidden className="size-8" />} title={tr("কোনো কন্টাক্ট নেই।")} />
-            ) : (
-              <ul className="divide-y divide-border">
-                {items.map((c) => {
-                  const name = c.name ?? c.identities[0]?.externalId ?? tr("নামহীন");
-                  return (
-                    <li key={c.id}>
-                      <Link href={`/contacts/${c.id}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2">
-                        <Avatar name={name} channel={c.identities[0]?.channelType} src={(() => { const p = c.identities.find((i) => i.hasAvatar); return p ? `/api/avatar/${p.id}` : null; })()} />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="truncate font-semibold">{name}</p>
-                            {c.stageName && (
-                              <StagePill name={c.stageName} colorKey={c.stageColorKey ?? "slate"} />
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                            {c.identities.map((i) => (
-                              <span key={i.id}>{i.channelType === "whatsapp" ? "WhatsApp" : "Messenger"} · {i.externalId}</span>
-                            ))}
-                          </div>
-                          {c.tags.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pt-0.5">
-                              {c.tags.map((t) => (
-                                <TagChip key={t.id} name={t.name} color={t.color} />
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <span className="shrink-0 text-xs text-muted">{c.lastMessageAt ? formatListTime(c.lastMessageAt, now, intl) : tr("মেসেজ নেই")}</span>
-                        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-
-          {pages > 1 && (
-            <nav aria-label={tr("পাতা {page} / {pages}", { page: num(page), pages: num(pages) })} className="flex items-center justify-between gap-2 text-sm">
-              {page > 1 ? (
-                <Link href={href({ page: String(page - 1) })} className={btn}><ChevronLeft aria-hidden className="size-4" />{tr("← আগের")}</Link>
-              ) : <span />}
-              <span className="text-muted">{tr("পাতা {page} / {pages}", { page: num(page), pages: num(pages) })}</span>
-              {page < pages ? (
-                <Link href={href({ page: String(page + 1) })} className={btn}>{tr("পরের →")}<ChevronRight aria-hidden className="size-4" /></Link>
-              ) : <span />}
-            </nav>
-          )}
-        </div>
-
-        <Card className="space-y-4 p-4 sm:p-5 lg:sticky lg:top-4">
-          <h2 className="text-base font-bold">{tr("ট্যাগ")}</h2>
+  const tagsPanel = (
+    <div className="space-y-4">
           <ul className="flex flex-wrap gap-2">
             {tags.map((t) => (
               <li key={t.id} className="flex items-center">
@@ -214,6 +87,97 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
               <button type="submit" className={cn(buttonClass("secondary", "md"), "flex-1")}>{tr("ট্যাগ বানান")}</button>
             </div>
           </form>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[96rem] space-y-4 px-3 py-4 sm:space-y-6 sm:px-8 sm:py-8">
+      <PageHeader
+        title={tr("কন্টাক্ট")}
+        description={tr("{n}টি কন্টাক্ট", { n: num(total) })}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <TagsButton className="lg:hidden">{tagsPanel}</TagsButton>
+            {user.role === "admin" && (
+              <>
+                <ExportContactsButton stages={stages} currentFilters={{ q: p.q, stageId: p.stage }} />
+                <Link href="/contacts/import" className={buttonClass("secondary", "md", "max-sm:px-3")} aria-label={tr("CSV আমদানি")} title={tr("CSV আমদানি")}>
+                  <Upload aria-hidden className="size-4" />
+                  <span className="max-sm:hidden">{tr("CSV আমদানি")}</span>
+                </Link>
+              </>
+            )}
+          </div>
+        }
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="min-w-0 space-y-4">
+          <Card className="p-3 sm:p-4">
+            <ContactFilters
+              current={{ q: p.q, tag: p.tag, stage: p.stage, channel: p.channel }}
+              stages={stages.map((s) => ({ id: s.id, name: s.name, isDefault: s.isDefault }))}
+              tags={tags.map((t) => ({ id: t.id, name: t.name, count: t.count }))}
+            />
+          </Card>
+
+          <Card className="overflow-hidden">
+            {items.length === 0 ? (
+              <EmptyState icon={<Users aria-hidden className="size-8" />} title={tr("কোনো কন্টাক্ট নেই।")} />
+            ) : (
+              <ul className="divide-y divide-border">
+                {items.map((c) => {
+                  const name = c.name ?? c.identities[0]?.externalId ?? tr("নামহীন");
+                  return (
+                    <li key={c.id}>
+                      <Link href={`/contacts/${c.id}`} className="group flex items-center gap-3 px-3 py-3 transition-colors hover:bg-surface-2 sm:px-4">
+                        <Avatar name={name} channel={c.identities[0]?.channelType} src={(() => { const a = c.identities.find((i) => i.hasAvatar); return a ? `/api/avatar/${a.id}` : null; })()} />
+                        <div className="min-w-0 flex-1 leading-snug">
+                          <div className="flex items-baseline gap-2">
+                            <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{name}</p>
+                            <span className="shrink-0 text-xs tabular-nums text-muted">{c.lastMessageAt ? formatListTime(c.lastMessageAt, now, intl) : tr("মেসেজ নেই")}</span>
+                          </div>
+                          {/* One line: the channel is the avatar's badge, so only the number / id is shown here. */}
+                          <div className="mt-1 flex min-w-0 items-center gap-2">
+                            {c.stageName && <StagePill name={c.stageName} colorKey={c.stageColorKey ?? "slate"} className="shrink-0 !px-2 !py-0 text-[11px]" />}
+                            <span className="min-w-0 truncate text-xs text-muted" title={c.identities.map((i) => (i.channelType === "whatsapp" ? "WhatsApp" : "Messenger") + " · " + i.externalId).join(", ")}>
+                              {c.identities[0]?.externalId}
+                              {c.identities.length > 1 && " +" + num(c.identities.length - 1)}
+                            </span>
+                          </div>
+                          {c.tags.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {c.tags.map((t) => (
+                                <TagChip key={t.id} name={t.name} color={t.color} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <ChevronRight aria-hidden className="hidden size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 sm:block" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
+
+          {pages > 1 && (
+            <nav aria-label={tr("পাতা {page} / {pages}", { page: num(page), pages: num(pages) })} className="flex items-center justify-between gap-2 text-sm">
+              {page > 1 ? (
+                <Link href={href({ page: String(page - 1) })} className={btn}><ChevronLeft aria-hidden className="size-4" />{tr("← আগের")}</Link>
+              ) : <span />}
+              <span className="text-muted">{tr("পাতা {page} / {pages}", { page: num(page), pages: num(pages) })}</span>
+              {page < pages ? (
+                <Link href={href({ page: String(page + 1) })} className={btn}>{tr("পরের →")}<ChevronRight aria-hidden className="size-4" /></Link>
+              ) : <span />}
+            </nav>
+          )}
+        </div>
+
+        <Card className="hidden space-y-4 p-4 sm:p-5 lg:sticky lg:top-4 lg:block">
+          <h2 className="text-base font-bold">{tr("ট্যাগ")}</h2>
+          {tagsPanel}
         </Card>
       </div>
     </div>
