@@ -4,6 +4,7 @@ import * as schema from "@/db/schema";
 import { encryptSecret } from "@/lib/crypto";
 import { ingestEvents } from "@/core/inbox/ingest";
 import { processNewInbound, runAutomationForMessage, type RunDeps } from "@/core/automation/run";
+import { getBotResumeHours, pauseHasLapsed, setBotResumeHours } from "@/core/automation/bot-resume";
 import type { NormalizedMessage } from "@/channels/types";
 import { createTestDb } from "./helpers/test-db";
 
@@ -211,5 +212,64 @@ describe("after-hours-only mode (through the runner)", () => {
     await night.receive(inbound({ text: "hello", externalId: "night-1" }, CLOSED_NOW));
     expect(night.send).toHaveBeenCalledTimes(1);
     expect(night.send.mock.calls[0][0]).toMatchObject({ text: "এখন অফিস বন্ধ, সকাল ১০টায় উত্তর দেব।" });
+  });
+});
+
+describe("a human's pause lapses after a quiet spell", () => {
+  const H = 60 * 60 * 1000;
+  // Staff answered from the phone at 08:00 UTC; the customer writes again later.
+  async function pausedByPhone() {
+    const early = setup(OPEN_NOW);
+    await early.receive(inbound({ text: "hello", externalId: "p1" }));
+    await ingestEvents(t.db, { statuses: [], messages: [inbound({ direction: "outbound", source: "phone_app", externalId: "pecho", text: "জি বলুন", contactName: undefined, timestamp: OPEN_NOW })] });
+    expect((await conv()).botPaused).toBe(true);
+  }
+
+  it("answers again once our side has been silent for the set hours (default 12)", async () => {
+    await t.db.delete(schema.appMeta);
+    await pausedByPhone();
+    const soon = new Date(OPEN_NOW.getTime() + 2 * H);
+    const a = setup(soon);
+    await a.receive(inbound({ text: "1", externalId: "p2", timestamp: soon }, soon));
+    expect(a.send).not.toHaveBeenCalled();
+    expect((await conv()).botPaused).toBe(true);
+
+    const later = new Date(OPEN_NOW.getTime() + 13 * H);
+    const b = setup(later);
+    await b.receive(inbound({ text: "1", externalId: "p3", timestamp: later }, later));
+    expect(b.send).toHaveBeenCalledTimes(1);
+    expect(b.send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা");
+    expect((await conv()).botPaused).toBe(false);
+  });
+
+  it("follows the admin setting, and 0 means never", async () => {
+    expect(await setBotResumeHours(t.db, "1")).toEqual({ ok: true });
+    expect(await getBotResumeHours(t.db)).toBe(1);
+    await pausedByPhone();
+    const later = new Date(OPEN_NOW.getTime() + 2 * H);
+    const a = setup(later);
+    await a.receive(inbound({ text: "1", externalId: "q2", timestamp: later }, later));
+    expect(a.send).toHaveBeenCalledTimes(1);
+
+    await t.db.delete(schema.contacts);
+    expect(await setBotResumeHours(t.db, 0)).toEqual({ ok: true });
+    await pausedByPhone();
+    const muchLater = new Date(OPEN_NOW.getTime() + 300 * H);
+    const b = setup(muchLater);
+    await b.receive(inbound({ text: "1", externalId: "q3", timestamp: muchLater }, muchLater));
+    expect(b.send).not.toHaveBeenCalled();
+    await t.db.delete(schema.appMeta);
+  });
+
+  it("rejects bad hours", async () => {
+    for (const bad of ["-1", "1.5", "abc", "", 721]) expect((await setBotResumeHours(t.db, bad)).ok).toBe(false);
+  });
+
+  it("keeps a conversation that needs a human paused", () => {
+    const at = new Date(OPEN_NOW.getTime() + 100 * H);
+    expect(pauseHasLapsed({ botPaused: true, needsHuman: true, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(false);
+    expect(pauseHasLapsed({ botPaused: true, needsHuman: false, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(true);
+    expect(pauseHasLapsed({ botPaused: true, needsHuman: false, lastOutboundMessageAt: null }, at, 12)).toBe(true);
+    expect(pauseHasLapsed({ botPaused: false, needsHuman: false, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(false);
   });
 });

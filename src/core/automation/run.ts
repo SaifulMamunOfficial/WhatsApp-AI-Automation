@@ -8,6 +8,7 @@ import { publishInboxEvent } from "@/core/inbox/events";
 import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
 import { parseAutomation, type Automation } from "./config";
+import { getBotResumeHours, pauseHasLapsed, resumeLapsedPause } from "./bot-resume";
 import { askConsentIfDue } from "./consent";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
@@ -19,6 +20,8 @@ export interface RunDeps {
   now?: () => Date;
   /** AI provider. undefined = from the environment; null = AI unavailable. */
   ai?: AiProvider | null;
+  /** Hours of silence after which a human's pause lapses; undefined = admin setting. */
+  resumeHours?: number;
 }
 
 export interface NewInbound {
@@ -47,7 +50,17 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
     .where(and(eq(schema.messages.externalId, target.messageExternalId), eq(schema.messages.conversationId, target.conversationId)))
     .limit(1);
   if (!row) return { decision: { action: "none", reason: "not_found" } };
-  const { message, conversation, channel } = row;
+  const { message, channel } = row;
+
+  // A human reply paused the bot; after a long enough silence from our side it answers again.
+  if (channel.botEnabled && row.conversation.botPaused) {
+    const hours = deps.resumeHours ?? (await getBotResumeHours(db));
+    if (pauseHasLapsed(row.conversation, message.sentAt, hours) && (await resumeLapsedPause(db, row.conversation.id, message.sentAt, hours))) {
+      row.conversation = { ...row.conversation, botPaused: false };
+      publishInboxEvent({ type: "conversation", conversationId: row.conversation.id });
+    }
+  }
+  const { conversation } = row;
 
   // Cheap exits before touching anything else.
   if (!channel.botEnabled || conversation.botPaused) {

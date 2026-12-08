@@ -55,6 +55,12 @@ export const settings: Record<string, string> = {
   "‘শুধু অফিস বন্ধের সময়’ মানে অফিস সময়ের বাইরে ও ছুটির দিনে bot উত্তর দেয়, অফিস খোলা থাকলে শুধু মানুষ। আসল নম্বরে প্রথমে এটা চালান, কিছুদিন দেখে ‘সবসময় চালু’ করুন।": "‘Only when office is closed’ means the bot answers outside office hours and on holidays, and only people answer while the office is open. On a real number start with this, and switch to ‘Always on’ after a few days of watching.",
   "bot-এর মোড ঠিক নয়।": "The bot mode is not valid.",
   "Bot চালু/বন্ধ": "Bot on/off",
+  "bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়, আর আমাদের দিক থেকে কিছুক্ষণ চুপ থাকলে আবার চালু হয় (নিচে ঘণ্টা ঠিক করুন)।":
+    "The bot sends one reply per message; if a rule higher up matches, the ones below it are skipped. When a person replies, the bot pauses in that conversation, and starts again after a quiet spell from our side (set the hours below).",
+  "মানুষের উত্তরের পরে bot আবার চালু (ঘণ্টা)": "Bot starts again after a human reply (hours)",
+  "আমাদের দিক থেকে এত ঘণ্টা কোনো মেসেজ না গেলে গ্রাহকের পরের মেসেজে bot আবার উত্তর দেয়। ০ দিলে কখনো নিজে থেকে চালু হয় না। ‘মানুষ দরকার’ চিহ্নিত কথোপকথনে চালু হয় না।":
+    "If we send nothing for this many hours, the bot answers the customer's next message again. 0 means never by itself. Conversations marked ‘Needs a human’ stay paused.",
+  "ঘণ্টা ০ থেকে ৭২০-এর মধ্যে পূর্ণ সংখ্যা দিন।": "Enter a whole number of hours from 0 to 720.",
   "নতুন চ্যানেল bot বন্ধ অবস্থায় শুরু হয়। মানুষ (ফোন/পেজ ইনবক্স/CRM) উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।":
     "New channels start with the bot off. When a person replies (phone / Page inbox / CRM), the bot stops by itself in that conversation.",
   "বন্ধ করুন": "Turn off",

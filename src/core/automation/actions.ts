@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/core/auth/dal";
 import { db } from "@/db";
+import { setBotResumeHours } from "./bot-resume";
 import { addKeywordRule, deleteAutomation, saveConsentAutomation, saveSimpleAutomation, setAutomationEnabled, setBotMode } from "./admin";
 
 // All automation settings are admin-only; every action re-checks the role.
@@ -60,5 +61,11 @@ export async function saveConsentAction(formData: FormData): Promise<void> {
     no: String(formData.get("no") ?? ""),
     enabled: formData.get("enabled") === "on",
   });
+  done();
+}
+
+export async function setBotResumeAction(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  await setBotResumeHours(db, formData.get("hours"));
   done();
 }

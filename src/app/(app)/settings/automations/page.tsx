@@ -4,8 +4,9 @@ import { asc } from "drizzle-orm";
 import { Bot, ChevronRight, Hand, KeyRound, Moon } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
-import { addKeywordAction, deleteAutomationAction, saveConsentAction, saveSimpleAction, setBotModeAction, toggleAutomationAction } from "@/core/automation/actions";
+import { addKeywordAction, deleteAutomationAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotResumeAction, toggleAutomationAction } from "@/core/automation/actions";
 import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
+import { getBotResumeHours, MAX_BOT_RESUME_HOURS } from "@/core/automation/bot-resume";
 import { DEFAULT_CONSENT_NO, DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_YES, parseAutomation } from "@/core/automation/config";
 import { officeHoursFromEnv } from "@/core/automation/office-hours";
 import { db } from "@/db";
@@ -69,6 +70,7 @@ async function Content() {
   const consentRow = parsed.find((p) => p.a?.kind === "consent" && p.row.channelId === null);
   const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : { text: DEFAULT_CONSENT_TEXT, yes: DEFAULT_CONSENT_YES, no: DEFAULT_CONSENT_NO };
   const consentOn = !!consentRow?.row.enabled;
+  const resumeHours = await getBotResumeHours(db);
   const hours = officeHoursFromEnv();
   const textOf = (p: typeof welcome) => (p?.a && "text" in p.a.config ? p.a.config.text : "");
 
@@ -98,7 +100,7 @@ async function Content() {
             </li>
           ))}
         </ol>
-        <p className="text-sm text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।")}</p>
+        <p className="text-sm text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়, আর আমাদের দিক থেকে কিছুক্ষণ চুপ থাকলে আবার চালু হয় (নিচে ঘণ্টা ঠিক করুন)।")}</p>
       </Card>
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
@@ -138,6 +140,14 @@ async function Content() {
                 })}
               </ul>
             )}
+            <form key={resumeHours} action={setBotResumeAction} className="space-y-2 border-t border-border pt-4">
+              <Field label={t("মানুষের উত্তরের পরে bot আবার চালু (ঘণ্টা)")} hint={t("আমাদের দিক থেকে এত ঘণ্টা কোনো মেসেজ না গেলে গ্রাহকের পরের মেসেজে bot আবার উত্তর দেয়। ০ দিলে কখনো নিজে থেকে চালু হয় না। ‘মানুষ দরকার’ চিহ্নিত কথোপকথনে চালু হয় না।")}>
+                <div className="flex max-w-56 items-center gap-2">
+                    <input name="hours" type="number" inputMode="numeric" min={0} max={MAX_BOT_RESUME_HOURS} step={1} required defaultValue={resumeHours} className={cn(fieldClass, "min-h-10 py-1")} />
+                    <button type="submit" className={buttonClass("secondary", "md")}>{t("সংরক্ষণ")}</button>
+                </div>
+              </Field>
+            </form>
           </Card>
 
           <MessageCard
