@@ -13,6 +13,7 @@ import { decideAutomation, type AutomationContext } from "@/core/automation/engi
 import type { NormalizedMessage } from "@/channels/types";
 import { DEFAULT_BOT_NAME, getBotName, parseBotName, setBotName } from "@/core/automation/bot-name";
 import { buildSystemPrompt } from "@/core/ai/answer";
+import { subscribeInbox, type InboxEvent } from "@/core/inbox/events";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -127,6 +128,26 @@ describe("AI bot", () => {
     send.mockClear();
     await receive(inbound("কেউ আছেন?", "m2", NOW.getTime() - 30_000));
     expect(send).not.toHaveBeenCalled(); // bot stays silent until a person acts
+  });
+
+  it("alerts open tabs once when a conversation first needs a person", async () => {
+    const events: InboxEvent[] = [];
+    const stop = subscribeInbox((e) => events.push(e));
+    try {
+      const { receive } = setup('{"answer":null,"handoff":true}');
+      await receive(inbound("অভিযোগ আছে", "al1"));
+      const c = await conv();
+      expect(events.filter((e) => e.needsHuman)).toEqual([{ type: "conversation", conversationId: c.id, needsHuman: true }]);
+      // Already waiting for a person: a provider failure on a later message does not ring again.
+      await t.db.update(schema.conversations).set({ botPaused: false }).where(eq(schema.conversations.id, c.id));
+      const failing = setup(new AiProviderError("down", 500));
+      await failing.receive(inbound("কেউ আছেন?", "al2", NOW.getTime() - 30_000));
+      expect(failing.complete).toHaveBeenCalledTimes(1);
+      expect(await conv()).toMatchObject({ needsHuman: true });
+      expect(events.filter((e) => e.needsHuman)).toHaveLength(1);
+    } finally {
+      stop();
+    }
   });
 
   it("a person's reply clears the flag; so does closing the conversation", async () => {

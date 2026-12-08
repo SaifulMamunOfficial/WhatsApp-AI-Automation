@@ -7,6 +7,8 @@ import { EventEmitter } from "node:events";
 export interface InboxEvent {
   type: "conversation";
   conversationId: string;
+  /** Set when this change newly flagged the conversation "needs a human": open tabs alert staff. */
+  needsHuman?: true;
 }
 
 const g = globalThis as unknown as { __inboxBus?: EventEmitter };

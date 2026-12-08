@@ -115,4 +115,11 @@ export const shell: Record<string, string> = {
   "নতুন সংস্করণ এসেছে।": "A new version is ready.",
   "রিফ্রেশ করুন": "Refresh",
   "পরে": "Later",
+  "একজন গ্রাহকের মানুষ দরকার": "A customer needs a person",
+  "bot উত্তর দিতে পারেনি। খুলে উত্তর দিন।": "The bot couldn't answer. Open it and reply.",
+  "কথোপকথন খুলুন": "Open conversation",
+  "সতর্কবার্তা": "Alerts",
+  "মানুষ দরকার হলে সতর্কবার্তা পান": "Get alerted when a customer needs a person",
+  "অন্য ট্যাবে থাকলেও bot না পারলে নোটিফিকেশন আসবে।": "You'll get a notification when the bot can't answer, even in another tab.",
+  "এখন নয়": "Not now",
 };

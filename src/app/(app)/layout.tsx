@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AppNav } from "@/components/app-nav";
 import { MobileBar } from "@/components/mobile-bar";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
+import { NeedsHumanAlert } from "@/components/needs-human-alert";
 import { PwaUpdater } from "@/components/pwa";
 import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar-cookie";
@@ -130,6 +131,7 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
     <PwaUpdater />
+    <NeedsHumanAlert />
     </I18nProvider>
   );
 }

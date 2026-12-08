@@ -203,11 +203,14 @@ async function runAi(
 }
 
 async function markNeedsHuman(db: Db, conversationId: string, opts: { pauseBot: boolean }) {
+  const c = schema.conversations;
+  const [before] = await db.select({ needsHuman: c.needsHuman }).from(c).where(eq(c.id, conversationId)).limit(1);
   await db
-    .update(schema.conversations)
+    .update(c)
     .set({ needsHuman: true, status: "open", ...(opts.pauseBot ? { botPaused: true } : {}) })
-    .where(eq(schema.conversations.id, conversationId));
-  publishInboxEvent({ type: "conversation", conversationId });
+    .where(eq(c.id, conversationId));
+  // Alert staff only the first time; a conversation already waiting for a person does not ring again.
+  publishInboxEvent({ type: "conversation", conversationId, ...(before && !before.needsHuman ? { needsHuman: true as const } : {}) });
 }
 
 function baseCtx(row: Row, inboundCount: number, previousActivityAt: Date | null, lastBotReplyAt: Date | null, deps: RunDeps, aiAvailable: boolean, holidays: Holiday[] = []): AutomationContext {
