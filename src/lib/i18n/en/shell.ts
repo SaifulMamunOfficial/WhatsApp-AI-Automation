@@ -31,7 +31,9 @@ export const shell: Record<string, string> = {
   // login
   // passkeys (fingerprint sign-in)
   "আঙুলের ছাপ দিয়ে লগইন": "Sign in with fingerprint",
-  "আঙুলের ছাপ দিয়ে লগইন বাতিল হয়েছে।": "Fingerprint sign-in was cancelled.",
+  "আঙুলের ছাপ দিয়ে লগইন হয়নি।": "Fingerprint sign-in did not complete.",
+  "এই ডিভাইসে প্রথমবার? আগে পাসওয়ার্ড দিয়ে লগইন করুন, তারপর “আমার প্রোফাইল” পাতায় “এই ডিভাইস যোগ করুন” চাপুন। প্রতিটা ফোন/ল্যাপটপে একবার করতে হয়।":
+    "First time on this device? Sign in with your password, then open “My profile” and tap “Add this device”. Do this once on each phone or laptop.",
   "এই ডিভাইস দিয়ে লগইন করা যায়নি।": "Could not sign in with this device.",
   "অথবা": "or",
   "এই ডিভাইস যোগ হয়েছে। এখন আঙুলের ছাপ দিয়ে লগইন করা যাবে।": "This device was added. You can now sign in with your fingerprint.",

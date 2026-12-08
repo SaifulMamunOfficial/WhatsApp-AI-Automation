@@ -30,8 +30,9 @@ export function PasskeyLogin() {
       }
       setError(r.error);
     } catch (e) {
-      // Cancelled or timed out in the device prompt.
-      setError(e instanceof Error && e.name === "NotAllowedError" ? "আঙুলের ছাপ দিয়ে লগইন বাতিল হয়েছে।" : "এই ডিভাইস দিয়ে লগইন করা যায়নি।");
+      // NotAllowedError covers both "cancelled" and "this device has no passkey for the site";
+      // browsers do not tell them apart, so the message must not claim it was cancelled.
+      setError(e instanceof Error && e.name === "NotAllowedError" ? "আঙুলের ছাপ দিয়ে লগইন হয়নি।" : "এই ডিভাইস দিয়ে লগইন করা যায়নি।");
     }
     setBusy(false);
   }
@@ -47,7 +48,14 @@ export function PasskeyLogin() {
         {busy ? <Loader2 aria-hidden className="size-5 animate-spin" /> : <Fingerprint aria-hidden className="size-5 text-brand" />}
         {t("আঙুলের ছাপ দিয়ে লগইন")}
       </button>
-      {error && <Alert tone="danger">{t(error)}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <p>{t(error)}</p>
+          <p className="mt-1">
+            {t("এই ডিভাইসে প্রথমবার? আগে পাসওয়ার্ড দিয়ে লগইন করুন, তারপর “আমার প্রোফাইল” পাতায় “এই ডিভাইস যোগ করুন” চাপুন। প্রতিটা ফোন/ল্যাপটপে একবার করতে হয়।")}
+          </p>
+        </Alert>
+      )}
     </div>
   );
 }
