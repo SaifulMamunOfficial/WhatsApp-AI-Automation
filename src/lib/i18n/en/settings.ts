@@ -114,7 +114,7 @@ export const settings: Record<string, string> = {
   "নতুন লেখা": "New article",
   "শিরোনাম (যেমন: কোর্স ফি)": "Title (e.g. Course fee)",
   "বিস্তারিত তথ্য": "Details",
-  "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ৪০০০ অক্ষর) দিতে হবে।": "A title (at most 200) and content (at most 4000 characters) are required.",
+  "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ১০০০০ অক্ষর) দিতে হবে।": "A title (at most 200) and content (at most 10000 characters) are required.",
   "লেখা পাওয়া যায়নি।": "Article not found.",
   "হ্যান্ডঅফ বার্তা (১–১০০০ অক্ষর) ও ঘণ্টায় সর্বোচ্চ উত্তর (১–৬০) ঠিক দিন।": "Enter a valid handoff message (1–1000 characters) and a maximum of replies per hour (1–60).",
   "টেক্সট ১ থেকে ১০০০ অক্ষরের মধ্যে হতে হবে।": "The text must be between 1 and 1000 characters.",

@@ -39,8 +39,9 @@ function coverage(query: Set<string>, doc: Set<string>): number {
  * a larger one is ranked and cut to the budget. Titles count double.
  */
 export function retrieveArticles(query: string, articles: Article[], opts: RetrieveOptions = {}): Article[] {
-  const maxChars = opts.maxChars ?? 6000;
-  const maxArticles = opts.maxArticles ?? 8;
+  // Haiku-class models read this much cheaply (~$0.002 an answer); big articles stay whole.
+  const maxChars = opts.maxChars ?? 20_000;
+  const maxArticles = opts.maxArticles ?? 12;
   const size = (a: Article) => a.title.length + a.content.length;
 
   const q = grams(query);

@@ -39,7 +39,7 @@ function ArticleForm({ article, onClose }: { article?: ArticleView; onClose: () 
         <input name="title" required maxLength={200} autoFocus defaultValue={article?.title} placeholder={t("শিরোনাম (যেমন: কোর্স ফি)")} className={fieldClass} />
       </Field>
       <Field label={t("বিস্তারিত তথ্য")} hint={t("bot শুধু এখানে যা লেখা আছে সেটুকুই বলবে, তাই দাম/তারিখ সঠিক রাখুন।")}>
-        <textarea name="content" required rows={8} maxLength={4000} defaultValue={article?.content} className={fieldClass} />
+        <textarea name="content" required rows={8} maxLength={10000} defaultValue={article?.content} className={fieldClass} />
       </Field>
       {state.error && <Alert tone="danger">{t(state.error)}</Alert>}
       <div className="flex flex-wrap justify-end gap-2 pt-1">

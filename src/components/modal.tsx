@@ -7,16 +7,22 @@ import { cn } from "./ui";
 
 /**
  * A popup built on the native <dialog> element: the browser traps focus inside it, closes it on Esc,
- * and dims the page behind. Clicking the dimmed area also closes it. Controlled by `open`.
+ * and dims the page behind. Clicking the dimmed area closes it only while nothing has been typed in it,
+ * so a stray click never throws away a half-written form (the X button and Esc still close). Controlled by `open`.
  */
 export function Modal({ open, onClose, title, children, size = "md" }: { open: boolean; onClose: () => void; title: string; children: ReactNode; size?: "sm" | "md" | "lg" }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
+  const edited = useRef(false);
+  const downOnBackdrop = useRef(false);
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      edited.current = false;
+      d.showModal();
+    }
     if (!open && d.open) d.close();
   }, [open]);
 
@@ -24,8 +30,13 @@ export function Modal({ open, onClose, title, children, size = "md" }: { open: b
     <dialog
       ref={ref}
       onClose={onClose}
+      onInput={() => (edited.current = true)}
+      onChange={() => (edited.current = true)}
+      onPointerDown={(e) => (downOnBackdrop.current = e.target === ref.current)}
       onClick={(e) => {
-        if (e.target === ref.current) onClose(); // a click on the dimmed backdrop
+        // Only a click that both starts and ends on the dimmed backdrop: selecting text and
+        // releasing the mouse outside the box is not a click away.
+        if (e.target === ref.current && downOnBackdrop.current && !edited.current) onClose();
       }}
       aria-label={title}
       className={cn(

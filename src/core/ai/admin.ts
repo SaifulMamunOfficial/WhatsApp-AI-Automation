@@ -10,9 +10,9 @@ export type AdminResult = { ok: true } | { ok: false; error: string };
 
 const article = z.object({
   title: z.string().trim().min(1).max(200),
-  content: z.string().trim().min(1).max(4000),
+  content: z.string().trim().min(1).max(10_000),
 });
-const BAD_ARTICLE = "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ৪০০০ অক্ষর) দিতে হবে।";
+const BAD_ARTICLE = "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ১০০০০ অক্ষর) দিতে হবে।";
 
 export async function addArticle(db: Db, input: { title: string; content: string }): Promise<AdminResult> {
   const p = article.safeParse(input);
