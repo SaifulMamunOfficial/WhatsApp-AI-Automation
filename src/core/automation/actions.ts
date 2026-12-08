@@ -2,10 +2,13 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/core/auth/dal";
 import { db } from "@/db";
 import { setBotResumeHours } from "./bot-resume";
-import { addKeywordRule, deleteAutomation, saveConsentAutomation, saveSimpleAutomation, setAutomationEnabled, setBotMode } from "./admin";
+import { addKeywordRule, deleteAutomation, saveConsentAutomation, saveSimpleAutomation, setAutomationEnabled, setBotMode, updateKeywordRule } from "./admin";
+import type { KeywordMedia } from "./config";
+import { storeKeywordFile } from "./keyword-media";
 
 // All automation settings are admin-only; every action re-checks the role.
 
@@ -20,16 +23,51 @@ export async function saveSimpleAction(formData: FormData): Promise<void> {
   done();
 }
 
+/** Shows a keyword-form problem on the page (the page only displays messages it knows). */
+function keywordFailed(error: string): never {
+  redirect(`/settings/automations?kwerr=${encodeURIComponent(error)}#keywords`);
+}
+
+/** The attached picture/video, stored; undefined when no file was chosen. */
+async function attachedMedia(formData: FormData): Promise<KeywordMedia | undefined> {
+  const f = formData.get("file");
+  if (!(f instanceof File) || f.size === 0) return undefined;
+  const stored = await storeKeywordFile({ bytes: new Uint8Array(await f.arrayBuffer()), mimeType: f.type, fileName: f.name });
+  if (!stored.ok) keywordFailed(stored.error);
+  return stored.media;
+}
+
 export async function addKeywordAction(formData: FormData): Promise<void> {
   await requireRole("admin");
   const match = z.enum(["contains", "exact"]).catch("contains").parse(formData.get("match"));
-  await addKeywordRule(db, {
+  const media = await attachedMedia(formData);
+  const r = await addKeywordRule(db, {
     name: String(formData.get("name") ?? ""),
     keywordsCsv: String(formData.get("keywords") ?? ""),
     reply: String(formData.get("reply") ?? ""),
     match,
+    media,
   });
   done();
+  if (!r.ok) keywordFailed(r.error);
+  redirect("/settings/automations#keywords"); // also clears an earlier error from the URL
+}
+
+export async function updateKeywordAction(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  const i = id.safeParse(formData.get("id"));
+  if (!i.success) return;
+  const match = z.enum(["contains", "exact"]).catch("contains").parse(formData.get("match"));
+  const media = formData.get("removeMedia") === "on" ? null : await attachedMedia(formData);
+  const r = await updateKeywordRule(db, i.data, {
+    keywordsCsv: String(formData.get("keywords") ?? ""),
+    reply: String(formData.get("reply") ?? ""),
+    match,
+    media,
+  });
+  done();
+  if (!r.ok) keywordFailed(r.error);
+  redirect("/settings/automations#keywords"); // also clears an earlier error from the URL
 }
 
 export async function deleteAutomationAction(formData: FormData): Promise<void> {

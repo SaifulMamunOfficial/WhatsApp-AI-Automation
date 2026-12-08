@@ -7,6 +7,7 @@ import { retrieveArticles } from "@/core/ai/retrieve";
 import { publishInboxEvent } from "@/core/inbox/events";
 import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
+import { sendBotMedia } from "@/core/inbox/send-image";
 import { parseAutomation, type Automation } from "./config";
 import { getBotResumeHours, pauseHasLapsed, resumeLapsedPause } from "./bot-resume";
 import { askConsentIfDue } from "./consent";
@@ -113,6 +114,18 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
     return runAi(db, deps, { row, provider, articles, decision, automations, ctx });
   }
   if (decision.action !== "reply") return { decision };
+
+  if (decision.media) {
+    const media = await sendBotMedia(db, deps.send, { conversationId: conversation.id, media: decision.media, caption: decision.text });
+    if (media.ok) {
+      // Messenger has no caption under a picture/video: the text follows as its own message.
+      if (media.captionAsText) return { decision, sent: await sendReply(db, deps.send, { conversationId: conversation.id, text: media.captionAsText, sender: "bot" }) };
+      return { decision, sent: { ok: true, messageId: media.messageId } };
+    }
+    // Nothing went out because the file is gone: still answer with the text. Any other failure is
+    // recorded on the message; a text on top could reach the customer twice.
+    if (!media.fileMissing) return { decision, sent: { ok: false, code: "send_failed", error: media.error } };
+  }
 
   const sent = await sendReply(db, deps.send, { conversationId: conversation.id, text: decision.text, sender: "bot" });
   return { decision, sent };

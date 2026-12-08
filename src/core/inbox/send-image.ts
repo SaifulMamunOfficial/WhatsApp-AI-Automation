@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { looksLike } from "@/core/media/download";
-import { saveMedia } from "@/core/media/storage";
+import { readMedia, saveMedia } from "@/core/media/storage";
+import type { OutgoingMediaMime } from "@/channels/types";
 import { publishInboxEvent } from "./events";
 import type { Db } from "./ingest";
 import { replyWindow } from "./window";
@@ -12,7 +13,8 @@ import type { SendDeps } from "./send";
 // reply window, HUMAN_AGENT only for a real person) plus limits on the file itself.
 
 /** `captionAsText`: Messenger cannot put text under a picture, so the caller sends it as a separate message. */
-export type SendImageResult = { ok: true; messageId: string; captionAsText: string | null } | { ok: false; error: string };
+/** `fileMissing`: nothing was sent because the stored file is gone (the caller may send the text instead). */
+export type SendImageResult = { ok: true; messageId: string; captionAsText: string | null } | { ok: false; error: string; fileMissing?: true };
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // WhatsApp's limit for images
 export const MAX_CAPTION = 1000; // WhatsApp captions allow 1024
@@ -47,12 +49,59 @@ export async function sendImageReply(
   deps: SendImageDeps,
   input: { conversationId: string; userId: string; file: ImageFile; caption?: string },
 ): Promise<SendImageResult> {
-  const fail = (error: string) => ({ ok: false as const, error });
   const problem = validateImage(input.file);
-  if (problem) return fail(problem);
+  if (problem) return { ok: false, error: problem };
   const caption = (input.caption ?? "").trim();
-  if (caption.length > MAX_CAPTION) return fail(`লেখা সর্বোচ্চ ${MAX_CAPTION} অক্ষরের হতে পারে।`);
+  if (caption.length > MAX_CAPTION) return { ok: false, error: `লেখা সর্বোচ্চ ${MAX_CAPTION} অক্ষরের হতে পারে।` };
   const mime = input.file.mimeType as ImageMime;
+  return sendMedia(db, deps, {
+    conversationId: input.conversationId,
+    sender: { kind: "human", userId: input.userId },
+    file: { bytes: input.file.bytes, mimeType: mime, fileName: input.file.fileName },
+    store: () => saveMedia(input.file.bytes, TYPES[mime], deps.dir),
+    caption,
+  });
+}
+
+/** A file kept in MEDIA_DIR (for example a keyword rule's picture/video). */
+export interface StoredMedia {
+  storageKey: string;
+  mimeType: OutgoingMediaMime;
+  fileName: string;
+}
+
+/**
+ * The bot sends a stored picture/video with the reply text as its caption (WhatsApp) or as a
+ * following text (Messenger: `captionAsText`). Same window rules as a bot text: never HUMAN_AGENT.
+ * Does not pause the bot.
+ */
+export async function sendBotMedia(db: Db, deps: SendImageDeps, input: { conversationId: string; media: StoredMedia; caption: string }): Promise<SendImageResult> {
+  const bytes = await readMedia(input.media.storageKey, deps.dir);
+  if (!bytes) return { ok: false, error: "ফাইলটা সার্ভারে পাওয়া যায়নি।", fileMissing: true };
+  return sendMedia(db, deps, {
+    conversationId: input.conversationId,
+    sender: { kind: "bot" },
+    file: { bytes: new Uint8Array(bytes), mimeType: input.media.mimeType, fileName: input.media.fileName },
+    store: async () => input.media.storageKey,
+    caption: input.caption.trim().slice(0, MAX_CAPTION),
+  });
+}
+
+async function sendMedia(
+  db: Db,
+  deps: SendImageDeps,
+  input: {
+    conversationId: string;
+    sender: { kind: "human"; userId: string } | { kind: "bot" };
+    file: { bytes: Uint8Array; mimeType: OutgoingMediaMime; fileName: string };
+    /** Puts the file in our storage (or names the copy already there) and returns its key. */
+    store: () => Promise<string>;
+    caption: string;
+  },
+): Promise<SendImageResult> {
+  const fail = (error: string) => ({ ok: false as const, error });
+  const { caption, file } = input;
+  const human = input.sender.kind === "human" ? input.sender : null;
 
   const [row] = await db
     .select({ conversation: schema.conversations, channel: schema.channels, toId: schema.contactIdentities.externalId })
@@ -69,7 +118,7 @@ export async function sendImageReply(
   if (!adapter.sendImage) return fail("এই চ্যানেলে ছবি পাঠানো যায় না।");
 
   const now = deps.now?.() ?? new Date();
-  const window = replyWindow(channel.type, conversation.lastCustomerMessageAt, { now, sender: "human" });
+  const window = replyWindow(channel.type, conversation.lastCustomerMessageAt, { now, sender: human ? "human" : "bot" });
   if (window.mode === "closed") {
     return fail(
       window.reason === "template_required"
@@ -80,9 +129,10 @@ export async function sendImageReply(
     );
   }
   const humanAgent = window.mode === "human_agent_only";
+  const isVideo = file.mimeType.startsWith("video/");
 
   // Keep our own copy first (the inbox shows it from there), then record as pending, then send.
-  const storageKey = await saveMedia(input.file.bytes, TYPES[mime], deps.dir);
+  const storageKey = await input.store();
   const shownCaption = channel.type === "whatsapp" ? caption : ""; // Messenger sends the caption as a separate text
   const [pending] = await db
     .insert(schema.messages)
@@ -91,10 +141,11 @@ export async function sendImageReply(
       channelId: channel.id,
       direction: "outbound",
       source: "api",
-      type: "image",
+      type: isVideo ? "video" : "image",
       body: shownCaption || null,
       status: "pending",
-      sentByUserId: input.userId,
+      sentByUserId: human?.userId ?? null,
+      sentByBot: !human,
       sentAt: now,
     })
     .returning({ id: schema.messages.id });
@@ -102,11 +153,11 @@ export async function sendImageReply(
     messageId: pending.id,
     refKind: "upload",
     ref: "",
-    mimeType: mime,
-    fileName: input.file.fileName.slice(0, 120),
+    mimeType: file.mimeType,
+    fileName: file.fileName.slice(0, 120),
     status: "ready",
     storageKey,
-    sizeBytes: input.file.bytes.byteLength,
+    sizeBytes: file.bytes.byteLength,
   });
 
   let externalId: string;
@@ -115,9 +166,9 @@ export async function sendImageReply(
       channelExternalId: channel.externalId,
       accessToken: decryptSecret(channel.accessTokenEncrypted),
       to: row.toId,
-      bytes: input.file.bytes,
-      mimeType: mime,
-      fileName: input.file.fileName,
+      bytes: file.bytes,
+      mimeType: file.mimeType,
+      fileName: file.fileName,
       caption: shownCaption || undefined,
       humanAgent,
     }));
@@ -133,7 +184,7 @@ export async function sendImageReply(
   let messageId = pending.id;
   if (existing) {
     await db.delete(schema.messages).where(eq(schema.messages.id, pending.id)); // its media row goes with it (cascade)
-    await db.update(schema.messages).set({ sentByUserId: input.userId, status: "sent" }).where(eq(schema.messages.id, existing.id));
+    await db.update(schema.messages).set({ sentByUserId: human?.userId ?? null, sentByBot: !human, status: "sent" }).where(eq(schema.messages.id, existing.id));
     messageId = existing.id;
   } else {
     await db.update(schema.messages).set({ externalId, status: "sent" }).where(eq(schema.messages.id, pending.id));
@@ -144,9 +195,9 @@ export async function sendImageReply(
     .set({
       lastMessageAt: now,
       lastOutboundMessageAt: now,
-      lastMessagePreview: (shownCaption || "[image]").slice(0, 200),
-      botPaused: true,
-      needsHuman: false,
+      lastMessagePreview: (shownCaption || (isVideo ? "[video]" : "[image]")).slice(0, 200),
+      // A person stepping in silences the bot; the bot's own picture does not.
+      ...(human ? { botPaused: true, needsHuman: false } : {}),
     })
     .where(eq(schema.conversations.id, conversation.id));
 

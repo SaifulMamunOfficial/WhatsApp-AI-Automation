@@ -55,6 +55,16 @@ export const settings: Record<string, string> = {
   "‘শুধু অফিস বন্ধের সময়’ মানে অফিস সময়ের বাইরে ও ছুটির দিনে bot উত্তর দেয়, অফিস খোলা থাকলে শুধু মানুষ। আসল নম্বরে প্রথমে এটা চালান, কিছুদিন দেখে ‘সবসময় চালু’ করুন।": "‘Only when office is closed’ means the bot answers outside office hours and on holidays, and only people answer while the office is open. On a real number start with this, and switch to ‘Always on’ after a few days of watching.",
   "bot-এর মোড ঠিক নয়।": "The bot mode is not valid.",
   "Bot চালু/বন্ধ": "Bot on/off",
+  "উত্তরের সাথে একটা ছবি (JPEG/PNG, ৫ MB পর্যন্ত) বা ভিডিও (MP4, ১৬ MB পর্যন্ত) দিতে পারেন; উত্তরের লেখা তার নিচে যায়। লেখায় লিংক দিলে WhatsApp-এ লিংকের প্রিভিউ দেখায়।":
+    "You can add a picture (JPEG/PNG, up to 5 MB) or a video (MP4, up to 16 MB) to a reply; the reply text goes under it. A link in the text shows a link preview on WhatsApp.",
+  "ছবি/ভিডিও বদলান": "Replace the picture/video",
+  "ছবি বা ভিডিও (ঐচ্ছিক)": "Picture or video (optional)",
+  "ছবি/ভিডিও সরিয়ে দিন": "Remove the picture/video",
+  "শুধু JPEG/PNG ছবি বা MP4 ভিডিও দেওয়া যায়।": "Only JPEG/PNG pictures or MP4 videos can be added.",
+  "ভিডিও ১৬ MB-এর বেশি হতে পারবে না।": "The video can't be larger than 16 MB.",
+  "ফাইলটা আসলে ছবি/ভিডিও নয় বা ধরন মিলছে না।": "The file isn't really a picture/video, or its type doesn't match.",
+  "কমপক্ষে একটি keyword ও একটি উত্তর দিন (উত্তর সর্বোচ্চ ১০০০ অক্ষর)।": "Give at least one keyword and a reply (the reply can be up to 1000 characters).",
+  "ফাইলটা সার্ভারে পাওয়া যায়নি।": "The file was not found on the server.",
   "bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়, আর আমাদের দিক থেকে কিছুক্ষণ চুপ থাকলে আবার চালু হয় (নিচে ঘণ্টা ঠিক করুন)।":
     "The bot sends one reply per message; if a rule higher up matches, the ones below it are skipped. When a person replies, the bot pauses in that conversation, and starts again after a quiet spell from our side (set the hours below).",
   "মানুষের উত্তরের পরে bot আবার চালু (ঘণ্টা)": "Bot starts again after a human reply (hours)",

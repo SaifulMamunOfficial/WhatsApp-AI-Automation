@@ -41,7 +41,8 @@ export async function sendWhatsAppText(
       recipient_type: "individual",
       ...recipientFields(input.to),
       type: "text",
-      text: { body: input.text, preview_url: false },
+      // A link in the text gets WhatsApp's preview card (title/picture of the page).
+      text: { body: input.text, preview_url: /https?:\/\/\S/i.test(input.text) },
     }),
   });
 
@@ -128,8 +129,13 @@ export async function sendWhatsAppButtons(
   return { externalId: id };
 }
 
+/** `{type:"image", image:{…}}` or `{type:"video", video:{…}}`. */
+function mediaPart(mime: string, media: { id: string; caption?: string }) {
+  return mime.startsWith("video/") ? { type: "video", video: media } : { type: "image", image: media };
+}
+
 /**
- * Sends a picture: first uploads the file to Meta (POST /{phone-number-id}/media, multipart), then
+ * Sends a picture or an MP4 video: first uploads the file to Meta (POST /{phone-number-id}/media, multipart), then
  * sends an image message that points at the returned media id. Free-form, so only inside the 24h
  * window like text. NOT yet verified against the live Cloud API (written from Meta's documented shape).
  */
@@ -154,8 +160,7 @@ export async function sendWhatsAppImage(input: SendImageInput, opts: WhatsAppSen
       messaging_product: "whatsapp",
       recipient_type: "individual",
       ...recipientFields(input.to),
-      type: "image",
-      image: { id: upBody.id, ...(input.caption ? { caption: input.caption } : {}) },
+      ...mediaPart(input.mimeType, { id: upBody.id, ...(input.caption ? { caption: input.caption } : {}) }),
     }),
   });
   const body = ((await res.json().catch(() => undefined)) ?? {}) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } };

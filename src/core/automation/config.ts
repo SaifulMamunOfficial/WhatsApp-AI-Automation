@@ -11,10 +11,19 @@ export const welcomeConfig = z.object({
   idleHours: z.number().int().min(1).max(24 * 365).default(72),
 });
 
+/** A picture or video sent with a keyword reply (the reply text becomes its caption). Kept in MEDIA_DIR. */
+export const keywordMedia = z.object({
+  storageKey: z.string().regex(/^[0-9a-f]{32}\.[a-z0-9]{1,5}$/),
+  mimeType: z.enum(["image/jpeg", "image/png", "video/mp4"]),
+  fileName: z.string().min(1).max(120),
+  sizeBytes: z.number().int().positive(),
+});
+
 export const keywordConfig = z.object({
   keywords: z.array(z.string().trim().min(1).max(100)).min(1).max(30),
   match: z.enum(["contains", "exact"]).default("contains"),
   reply: text,
+  media: keywordMedia.optional(),
 });
 
 export const officeHoursConfig = z.object({ text });
@@ -47,6 +56,7 @@ export const consentConfig = z.object({
 
 export type WelcomeConfig = z.infer<typeof welcomeConfig>;
 export type KeywordConfig = z.infer<typeof keywordConfig>;
+export type KeywordMedia = z.infer<typeof keywordMedia>;
 export type OfficeHoursConfig = z.infer<typeof officeHoursConfig>;
 export type AiConfig = z.infer<typeof aiConfig>;
 export type ConsentConfig = z.infer<typeof consentConfig>;

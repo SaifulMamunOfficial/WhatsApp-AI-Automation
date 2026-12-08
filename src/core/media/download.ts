@@ -48,6 +48,8 @@ export function looksLike(mime: string, b: Uint8Array): boolean {
       return starts(0x47, 0x49, 0x46, 0x38);
     case "image/webp":
       return starts(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+    case "video/mp4":
+      return b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70; // "ftyp" box
     case "application/pdf":
       return starts(0x25, 0x50, 0x44, 0x46);
     default:

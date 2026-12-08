@@ -1,4 +1,4 @@
-import type { Automation } from "./config";
+import type { Automation, KeywordMedia } from "./config";
 import { matchesKeyword } from "./text";
 import { activeHoliday, type Holiday } from "./holiday-rules";
 import { isWithinOfficeHours, type OfficeHours } from "./office-hours";
@@ -26,7 +26,7 @@ export interface AutomationContext {
 }
 
 export type Decision =
-  | { action: "reply"; text: string; automationId: string; kind: Automation["kind"] | "holiday" }
+  | { action: "reply"; text: string; automationId: string; kind: Automation["kind"] | "holiday"; /** Keyword rules: a picture/video sent with the text. */ media?: KeywordMedia }
   /** Ask the AI (grounded in the knowledge base); the runner handles answer/handoff/failure. */
   | { action: "ai"; automationId: string; handoffText: string; maxRepliesPerHour: number }
   | { action: "none"; reason: NoReplyReason };
@@ -75,7 +75,7 @@ export function decideAutomation(automations: Automation[], ctx: AutomationConte
   if (text) {
     for (const a of applicable) {
       if (a.kind === "keyword" && matchesKeyword(text, a.config.keywords, a.config.match)) {
-        return { action: "reply", text: a.config.reply, automationId: a.id, kind: "keyword" };
+        return { action: "reply", text: a.config.reply, automationId: a.id, kind: "keyword", ...(a.config.media ? { media: a.config.media } : {}) };
       }
     }
   }

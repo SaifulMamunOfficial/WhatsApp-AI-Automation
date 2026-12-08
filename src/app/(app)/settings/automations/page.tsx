@@ -1,27 +1,42 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { asc } from "drizzle-orm";
-import { Bot, ChevronRight, Hand, KeyRound, Moon } from "lucide-react";
+import { Bot, ChevronRight, Film, Hand, ImageIcon, KeyRound, Moon } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
-import { addKeywordAction, deleteAutomationAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotResumeAction, toggleAutomationAction } from "@/core/automation/actions";
+import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModeAction, setBotResumeAction, toggleAutomationAction } from "@/core/automation/actions";
 import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
 import { getBotResumeHours, MAX_BOT_RESUME_HOURS } from "@/core/automation/bot-resume";
-import { DEFAULT_CONSENT_NO, DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_YES, parseAutomation } from "@/core/automation/config";
+import { DEFAULT_CONSENT_NO, DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_YES, parseAutomation, type KeywordMedia } from "@/core/automation/config";
 import { officeHoursFromEnv } from "@/core/automation/office-hours";
+import { KEYWORD_FORM_ERRORS } from "@/core/automation/keyword-media";
 import { db } from "@/db";
 import { automations, channels } from "@/db/schema";
-import { Badge, Card, ChannelBadge, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
+import { Alert, Badge, Card, ChannelBadge, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
 
 export const metadata = { title: "Automation — Saimum CRM" };
 
-export default function AutomationsPage() {
+export default function AutomationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <Suspense fallback={<p className="p-4 text-sm">…</p>}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+const FILE_ACCEPT = "image/jpeg,image/png,video/mp4";
+
+function MediaLine({ media, t }: { media: KeywordMedia; t: TFn }) {
+  const video = media.mimeType === "video/mp4";
+  const Icon = video ? Film : ImageIcon;
+  return (
+    <p className="flex min-w-0 items-center gap-2 text-xs text-muted">
+      <Icon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 truncate">{video ? t("ভিডিও") : t("ছবি")}: {media.fileName}</span>
+      <span className="shrink-0">({media.sizeBytes >= 1024 * 1024 ? `${(media.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(media.sizeBytes / 1024))} KB`})</span>
+    </p>
   );
 }
 
@@ -56,8 +71,10 @@ function MessageCard({ title, hint, kind, text, enabled, saved, t, children }: {
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireRole("admin");
+  const kwErrRaw = (await searchParams).kwerr;
+  const kwErr = typeof kwErrRaw === "string" && KEYWORD_FORM_ERRORS.includes(kwErrRaw) ? kwErrRaw : null;
   const { t, num } = await getT();
   const [chs, rows] = await Promise.all([
     db.select().from(channels).orderBy(asc(channels.createdAt)),
@@ -204,7 +221,7 @@ async function Content() {
           </Card>
         </div>
 
-        <Card className="min-w-0 space-y-4 p-4 sm:p-5">
+        <Card id="keywords" className="min-w-0 scroll-mt-4 space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold">{t("Keyword উত্তর")}</h2>
             <Badge>{t("{n}টি নিয়ম", { n: num(keywords.length) })}</Badge>
@@ -212,6 +229,9 @@ async function Content() {
           <p className="text-sm text-muted">
             {t("গ্রাহকের মেসেজে keyword থাকলে এই উত্তর যায় (বাংলা ও ইংরেজি সংখ্যা সমান ধরা হয়: ১ = 1)। মেনুর জন্য একটা নিয়মে keyword menu, মেনু দিয়ে অপশনের তালিকা লিখুন।")}
           </p>
+
+          <p className="text-sm text-muted">{t("উত্তরের সাথে একটা ছবি (JPEG/PNG, ৫ MB পর্যন্ত) বা ভিডিও (MP4, ১৬ MB পর্যন্ত) দিতে পারেন; উত্তরের লেখা তার নিচে যায়। লেখায় লিংক দিলে WhatsApp-এ লিংকের প্রিভিউ দেখায়।")}</p>
+          {kwErr && <Alert tone="danger">{t(kwErr)}</Alert>}
 
           {keywords.length === 0 ? (
             <EmptyState title={t("কোনো keyword নিয়ম নেই।")} hint={t("নিচের ফর্ম থেকে প্রথমটা যোগ করুন।")} />
@@ -228,6 +248,34 @@ async function Content() {
                       {!row.enabled && <Badge tone="warning">{t("বন্ধ করা")}</Badge>}
                     </div>
                     <p className="whitespace-pre-wrap rounded-lg bg-surface-2/60 p-3">{a.config.reply}</p>
+                    {a.config.media && <MediaLine media={a.config.media} t={t} />}
+                    <details className="group rounded-lg border border-border">
+                      <summary className="cursor-pointer select-none px-3 py-2 font-semibold">{t("সম্পাদনা")}</summary>
+                      <form key={JSON.stringify(a.config)} action={updateKeywordAction} className="space-y-3 border-t border-border p-3">
+                        <input type="hidden" name="id" value={row.id} />
+                        <Field label={t("Keyword")}>
+                          <input name="keywords" required defaultValue={a.config.keywords.join(", ")} className={fieldClass} />
+                        </Field>
+                        <Field label={t("উত্তর")}>
+                          <textarea name="reply" rows={4} maxLength={1000} required defaultValue={a.config.reply} className={fieldClass} />
+                        </Field>
+                        <Field label={t("কখন মিলবে")}>
+                          <select name="match" defaultValue={a.config.match} className={fieldClass}>
+                            <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
+                            <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
+                          </select>
+                        </Field>
+                        <Field label={a.config.media ? t("ছবি/ভিডিও বদলান") : t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
+                          <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
+                        </Field>
+                        {a.config.media && (
+                          <label className="flex items-center gap-2">
+                            <input type="checkbox" name="removeMedia" className="size-4" /> {t("ছবি/ভিডিও সরিয়ে দিন")}
+                          </label>
+                        )}
+                        <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
+                      </form>
+                    </details>
                     <div className="flex flex-wrap gap-2">
                       <form action={toggleAutomationAction}>
                         <input type="hidden" name="id" value={row.id} />
@@ -258,6 +306,9 @@ async function Content() {
                 <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
                 <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
               </select>
+            </Field>
+            <Field label={t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
+              <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
             </Field>
             <button type="submit" className={buttonClass("primary", "md")}>{t("যোগ করুন")}</button>
           </form>

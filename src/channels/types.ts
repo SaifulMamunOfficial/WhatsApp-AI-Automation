@@ -145,13 +145,17 @@ export interface SendTextInput {
 }
 
 /** One image to send (JPEG or PNG). The adapter uploads it to the provider, then sends it. */
+/** Files we can send: JPEG/PNG pictures and MP4 video (WhatsApp: 5 MB / 16 MB). */
+export type OutgoingMediaMime = "image/jpeg" | "image/png" | "video/mp4";
+
 export interface SendImageInput {
   channelExternalId: string;
   /** Decrypted access token. Never log it. */
   accessToken: string;
   to: string;
   bytes: Uint8Array;
-  mimeType: "image/jpeg" | "image/png";
+  /** A picture, or an MP4 video (sent as a video message; same rules otherwise). */
+  mimeType: OutgoingMediaMime;
   fileName: string;
   /** WhatsApp only: the text shown under the picture. */
   caption?: string;

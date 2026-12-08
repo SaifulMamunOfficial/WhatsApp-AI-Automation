@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { botModeColumns, isBotMode } from "./bot-mode";
-import { consentConfig, keywordConfig, officeHoursConfig, welcomeConfig } from "./config";
+import { consentConfig, keywordConfig, officeHoursConfig, welcomeConfig, type KeywordMedia } from "./config";
 
 // Admin-side changes to automation rules and the per-channel bot switch.
 
@@ -47,11 +47,10 @@ export async function saveConsentAutomation(db: Db, input: { text: string; yes: 
 /** `keywordsCsv`: comma, Bengali comma or newline separated. */
 export async function addKeywordRule(
   db: Db,
-  input: { name?: string; keywordsCsv: string; reply: string; match: "contains" | "exact" },
+  input: { name?: string; keywordsCsv: string; reply: string; match: "contains" | "exact"; media?: KeywordMedia },
 ): Promise<AdminResult> {
-  const keywords = input.keywordsCsv.split(/[,،\n]/).map((k) => k.trim()).filter(Boolean);
-  const parsed = keywordConfig.safeParse({ keywords, match: input.match, reply: input.reply });
-  if (!parsed.success) return { ok: false, error: "কমপক্ষে একটি keyword ও একটি উত্তর দিন (উত্তর সর্বোচ্চ ১০০০ অক্ষর)।" };
+  const parsed = parseKeywordInput(input);
+  if (!parsed.success) return { ok: false, error: KEYWORD_ERROR };
 
   await db.insert(schema.automations).values({
     kind: "keyword",
@@ -60,6 +59,33 @@ export async function addKeywordRule(
     priority: 100 + (await countKeywordRules(db)),
     config: parsed.data,
   });
+  return { ok: true };
+}
+
+const KEYWORD_ERROR = "কমপক্ষে একটি keyword ও একটি উত্তর দিন (উত্তর সর্বোচ্চ ১০০০ অক্ষর)।";
+
+function parseKeywordInput(input: { keywordsCsv: string; reply: string; match: "contains" | "exact"; media?: KeywordMedia }) {
+  const keywords = input.keywordsCsv.split(/[,،\n]/).map((k) => k.trim()).filter(Boolean);
+  return keywordConfig.safeParse({ keywords, match: input.match, reply: input.reply, ...(input.media ? { media: input.media } : {}) });
+}
+
+/**
+ * Edits a keyword rule. `media`: undefined keeps the current picture/video, null removes it.
+ * The old file stays on disk: messages already sent with it still show it in the inbox.
+ */
+export async function updateKeywordRule(
+  db: Db,
+  id: string,
+  input: { keywordsCsv: string; reply: string; match: "contains" | "exact"; media?: KeywordMedia | null },
+): Promise<AdminResult> {
+  const a = schema.automations;
+  const [row] = await db.select({ config: a.config }).from(a).where(and(eq(a.id, id), eq(a.kind, "keyword"))).limit(1);
+  if (!row) return { ok: false, error: "নিয়ম পাওয়া যায়নি।" };
+  const current = keywordConfig.safeParse(row.config);
+  const media = input.media === undefined ? (current.success ? current.data.media : undefined) : (input.media ?? undefined);
+  const parsed = parseKeywordInput({ ...input, media });
+  if (!parsed.success) return { ok: false, error: KEYWORD_ERROR };
+  await db.update(a).set({ config: parsed.data, updatedAt: new Date() }).where(eq(a.id, id));
   return { ok: true };
 }
 
