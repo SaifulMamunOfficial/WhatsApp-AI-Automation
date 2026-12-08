@@ -82,7 +82,7 @@ export async function ingestEvents(db: Db, events: WebhookEvents): Promise<Inges
         // Published after the transaction committed, so listeners always see the data.
         if (conversationId) {
           publishInboxEvent({ type: "conversation", conversationId });
-          if (m.direction === "inbound" && m.source === "api") {
+          if (m.direction === "inbound" && m.source === "api" && m.type !== "reaction") {
             result.newInbound.push({ conversationId, messageExternalId: m.externalId });
             if (m.type === "text" && isOptOutText(m.text) && (await withdrawConsent(db, conversationId))) result.optedOut++;
             if (m.replyId) await applyConsentReply(db, conversationId, m.replyId);
@@ -188,7 +188,9 @@ async function ingestMessage(
       mediaId = media?.id;
     }
 
-    await touchConversation(tx, conversationId, m);
+    // A reaction is shown on the message it reacts to. It is not a new message: no preview, unread,
+    // reply-window, bot pause or bot reply.
+    if (m.type !== "reaction") await touchConversation(tx, conversationId, m);
     return { outcome: "stored" as const, conversationId, mediaId };
   });
 }

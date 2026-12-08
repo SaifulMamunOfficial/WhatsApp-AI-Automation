@@ -39,6 +39,9 @@ function extractText(msg: Obj): string | undefined {
       return str(content.caption);
     case "button":
       return str(content.text);
+    case "reaction":
+      // The emoji; empty when the reaction was taken back. The target is reaction.message_id (kept in raw).
+      return str(content.emoji);
     case "interactive": {
       const reply = isObj(content.button_reply) ? content.button_reply : content.list_reply;
       return isObj(reply) ? str(reply.title) : undefined;
@@ -252,7 +255,8 @@ function parseInbound(value: Obj, channelExternalId: string, out: WebhookEvents)
     // Phone number when available; business-scoped user id when the user hides their number.
     const from = str(m.from) ?? str(m.from_user_id);
     if (!id || !from || !type) continue;
-    if (type === "reaction") continue; // reactions are not messages in the inbox
+    // Reactions are stored (type "reaction", body = emoji) but never shown as a message of their own:
+    // the inbox pins them to the message they react to, and ingest leaves the conversation untouched.
     const contactBsuid = str(m.from_user_id) ?? bsuidOf.get(from);
 
     // The customer tapped our "share your number" button: link their BSUID to that number.

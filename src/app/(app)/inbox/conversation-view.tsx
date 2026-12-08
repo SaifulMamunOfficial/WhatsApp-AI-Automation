@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, Check, CheckCheck, ChevronDown, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
-import { Alert, Avatar, Badge, buttonClass, ChannelBadge, cn } from "@/components/ui";
+import { AlertCircle, ArrowLeft, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
+import { Alert, Avatar, Badge, buttonClass, cn } from "@/components/ui";
 import { StageSelector } from "./stage-selector";
 import { TransferDialog } from "./transfer-dialog";
 import type { LifecycleStage } from "@/core/contacts/stages";
@@ -13,9 +13,9 @@ import { formatClock, formatDayLabel, formatFull, sameDay } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
 import type { QuickReply } from "@/core/inbox/quick-reply-match";
-import { NoteForm, ReplyForm, ScrollToBottom } from "./client-bits";
+import { ChatScroller, ReplyForm } from "./client-bits";
 import { NewOrderButton } from "./new-order-button";
-import { AssignSelect, HeaderDetails } from "./header-controls";
+import { AssignSelect, HeaderBar } from "./header-controls";
 import type { OrderStatus } from "@/core/orders/rules";
 import { TagsButton, type TagView } from "./tag-bar";
 import { HeaderMenu } from "./header-menu";
@@ -26,8 +26,9 @@ import { inboxHref } from "./conversation-list";
 import type { InboxParams } from "./page";
 
 type Message = ConversationDetail["messages"][number];
+type Note = ConversationDetail["notes"][number];
 
-const TYPE_LABEL: Record<string, string> = {
+export const TYPE_LABEL: Record<string, string> = {
   image: "ছবি",
   video: "ভিডিও",
   audio: "অডিও",
@@ -59,6 +60,36 @@ const STATUS: Record<Message["status"], { label: string; icon: typeof Check }> =
   failed: { label: "ব্যর্থ", icon: AlertCircle },
 };
 
+/** One reaction per side (customer / us), the latest one wins; an empty emoji means it was taken back. */
+type Reactions = { inbound?: string; outbound?: string };
+
+/**
+ * Turns the raw thread into what is drawn: reaction rows are folded into the message they react to,
+ * internal notes are slotted in by time, and the reply each message quotes is looked up.
+ */
+function buildTimeline(messages: Message[], notes: Note[]) {
+  const reactions = new Map<string, Reactions>();
+  const byExternalId = new Map<string, Message>();
+  const shown: Message[] = [];
+  for (const m of messages) {
+    if (m.type === "reaction") {
+      if (!m.reactionTo) continue;
+      const r = reactions.get(m.reactionTo) ?? {};
+      r[m.direction] = m.body ?? "";
+      reactions.set(m.reactionTo, r);
+      continue;
+    }
+    if (m.externalId) byExternalId.set(m.externalId, m);
+    shown.push(m);
+  }
+  type Item = { kind: "message"; at: Date; m: Message } | { kind: "note"; at: Date; n: Note };
+  const items: Item[] = [...shown.map((m) => ({ kind: "message" as const, at: m.sentAt, m })), ...notes.map((n) => ({ kind: "note" as const, at: n.createdAt, n }))];
+  items.sort((a, b) => a.at.getTime() - b.at.getTime());
+  return { items, reactions, byExternalId };
+}
+
+const GROUP_GAP_MS = 10 * 60_000;
+
 /** The attached file: the picture / player / download link, a "loading" note, or a retry button. */
 function Attachment({ m, t, num }: { m: Message; t: TFn; num: (n: number) => string }) {
   if (!m.mediaId) return null;
@@ -67,18 +98,18 @@ function Attachment({ m, t, num }: { m: Message; t: TFn; num: (n: number) => str
     const group = kindOf(m.mediaMime)?.group;
     if (group === "image")
       return (
-        <a href={src} target="_blank" rel="noreferrer" className="mb-1 block">
+        <a href={src} target="_blank" rel="noreferrer" className="-mx-1 -mt-0.5 mb-1 block overflow-hidden rounded-md">
           {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-protected file, not optimizable by next/image */}
-          <img src={src} alt={m.body || t("ছবি")} loading="lazy" className="max-h-72 max-w-full rounded-lg object-contain" />
+          <img src={src} alt={m.body || t("ছবি")} loading="lazy" className="max-h-80 w-full object-cover" />
         </a>
       );
-    if (group === "audio") return <audio controls preload="none" src={src} className="mb-1 h-10 w-full max-w-64" />;
-    if (group === "video") return <video controls preload="metadata" src={src} className="mb-1 max-h-72 max-w-full rounded-lg" />;
+    if (group === "audio") return <audio controls preload="metadata" src={src} className="mb-1 h-11 w-64 max-w-full" />;
+    if (group === "video") return <video controls preload="metadata" src={src} className="-mx-1 -mt-0.5 mb-1 max-h-80 max-w-full rounded-md" />;
     const kb = m.mediaSize ? Math.max(1, Math.round(m.mediaSize / 1024)) : null;
     return (
-      <a href={src} download className="mb-1 flex items-center gap-2 rounded-lg bg-black/10 px-3 py-2 text-sm font-medium hover:bg-black/15">
-        <FileText aria-hidden className="size-5 shrink-0" />
-        <span className="min-w-0 truncate">{m.mediaName ?? t("ফাইল")}</span>
+      <a href={src} download className="mb-1 flex items-center gap-2.5 rounded-md bg-black/5 px-3 py-2.5 text-sm font-medium hover:bg-black/10 dark:bg-white/5">
+        <FileText aria-hidden className="size-6 shrink-0 opacity-70" />
+        <span className="min-w-0 flex-1 truncate">{m.mediaName ?? t("ফাইল")}</span>
         {kb && <span className="shrink-0 text-xs opacity-70">{num(kb)} KB</span>}
       </a>
     );
@@ -99,37 +130,120 @@ function Attachment({ m, t, num }: { m: Message; t: TFn; num: (n: number) => str
   );
 }
 
-function Bubble({ m, t, intl, num }: { m: Message; t: TFn; intl: string; num: (n: number) => string }) {
+/** The bubble's little corner tail (first message of a group only), drawn in the bubble's colour. */
+function Tail({ out }: { out: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 8 13" className={cn("absolute top-0 h-[13px] w-2", out ? "-right-2 text-bubble-out" : "-left-2 -scale-x-100 text-surface")}>
+      <path d="M0 0h8L1.5 10.5C1 11.3 0 11 0 10z" className="fill-current" />
+    </svg>
+  );
+}
+
+function Bubble({
+  m,
+  t,
+  intl,
+  num,
+  first,
+  reactions,
+  quoted,
+}: {
+  m: Message;
+  t: TFn;
+  intl: string;
+  num: (n: number) => string;
+  first: boolean;
+  reactions?: Reactions;
+  quoted?: Message | null;
+}) {
   const out = m.direction === "outbound";
-  const label = senderLabel(m, t);
+  const label = first ? senderLabel(m, t) : null;
   // The type chip only when there is no file to show (history, unsupported, or a type we do not fetch).
   const media = m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
   const status = { ...STATUS[m.status], label: t(STATUS[m.status].label) };
   const StatusIcon = status.icon;
+  const emojis = [reactions?.inbound, reactions?.outbound].filter((e): e is string => !!e);
+  const reactionTitle = [reactions?.inbound && t("গ্রাহক") + ": " + reactions.inbound, reactions?.outbound && t("আমরা") + ": " + reactions.outbound].filter(Boolean).join(" · ");
+
+  const meta = (
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none", out ? "text-bubble-out-muted" : "text-muted")}>
+      <time dateTime={m.sentAt.toISOString()} title={formatFull(m.sentAt, intl)}>{formatClock(m.sentAt, intl)}</time>
+      {out && (
+        <span title={status.label} className="inline-flex">
+          <StatusIcon aria-hidden className={cn("size-3.5", m.status === "read" && "text-tick-read", m.status === "failed" && "text-danger")} />
+          <span className="sr-only">{status.label}</span>
+        </span>
+      )}
+    </span>
+  );
 
   return (
-    <div className={cn("flex", out ? "justify-end" : "justify-start")}>
+    <div id={m.externalId ? `m-${m.externalId}` : undefined} className={cn("flex scroll-mt-16", out ? "justify-end" : "justify-start", first ? "mt-2.5" : "mt-0.5", emojis.length > 0 && "mb-3.5")}>
       <div
         className={cn(
-          "max-w-[85%] px-4 py-2.5 text-[15px] shadow-card sm:max-w-[70%]",
-          out ? "rounded-2xl rounded-br-md bg-bubble-out text-bubble-out-fg" : "rounded-2xl rounded-bl-md border border-border bg-surface",
-          m.status === "failed" && "ring-2 ring-danger",
+          "relative max-w-[85%] rounded-lg px-2.5 pb-1.5 pt-1.5 text-[15px] leading-normal shadow-[0_1px_0.5px_rgb(0_0_0/0.13)] sm:max-w-[70%] lg:max-w-[62%]",
+          out ? "bg-bubble-out text-bubble-out-fg" : "bg-surface text-fg",
+          first && (out ? "rounded-tr-none" : "rounded-tl-none"),
+          m.status === "failed" && "ring-1 ring-danger",
         )}
       >
-        {label && <div className={cn("mb-0.5 text-xs font-medium", out ? "text-bubble-out-muted" : "text-muted")}>{label}</div>}
+        {first && <Tail out={out} />}
+        {label && <div className={cn("mb-0.5 text-xs font-semibold", out ? "text-bubble-out-muted" : "text-muted")}>{label}</div>}
+
+        {quoted !== undefined && (
+          <a
+            href={quoted?.externalId ? `#m-${quoted.externalId}` : undefined}
+            className={cn("mb-1 block rounded-md border-l-4 px-2 py-1 text-[13px]", out ? "border-bubble-out-muted/60 bg-black/5" : "border-brand/70 bg-surface-2")}
+          >
+            <span className="block text-xs font-semibold text-brand">{quoted ? (quoted.direction === "inbound" ? t("গ্রাহক") : t("আমরা")) : t("পুরনো মেসেজ")}</span>
+            <span className="line-clamp-2 break-words opacity-80">
+              {quoted ? (quoted.body ?? t(TYPE_LABEL[quoted.type] ?? quoted.type)) : t("যে মেসেজের উত্তর, সেটা এখানে লোড হয়নি।")}
+            </span>
+          </a>
+        )}
+
         {media && <div className="mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs">{media}</div>}
         <Attachment m={m} t={t} num={num} />
-        {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-        <div className={cn("mt-1 flex items-center justify-end gap-1.5 text-xs", out ? "text-bubble-out-muted" : "text-muted")}>
-          {out && (
-            <span className="inline-flex items-center gap-1" title={status.label}>
-              <StatusIcon aria-hidden className={cn("size-3.5", m.status === "read" && "text-tick-read")} />
-              <span className="sr-only">{status.label}</span>
-            </span>
-          )}
-          <time title={formatFull(m.sentAt, intl)}>{formatClock(m.sentAt, intl)}</time>
-        </div>
-        {m.status === "failed" && m.error && <div className="mt-1 text-xs font-medium">⚠ {t(m.error)}</div>}
+
+        {m.body ? (
+          // The time sits in the last line's corner, WhatsApp style: an invisible spacer reserves its room.
+          <p className="whitespace-pre-wrap break-words">
+            {m.body}
+            <span aria-hidden className={cn("inline-block", out ? "w-[4.25rem]" : "w-12")} />
+          </p>
+        ) : null}
+        <div className={cn(m.body ? "absolute bottom-1.5 right-2.5" : "flex justify-end")}>{meta}</div>
+        {m.status === "failed" && m.error && <div className="mt-1 text-xs font-medium text-danger">⚠ {t(m.error)}</div>}
+
+        {emojis.length > 0 && (
+          <span
+            role="img"
+            aria-label={t("রিঅ্যাকশন") + ": " + reactionTitle}
+            title={reactionTitle}
+            className={cn(
+              "absolute -bottom-4 inline-flex h-6 items-center gap-0.5 rounded-full border border-border bg-surface px-1.5 text-sm leading-none shadow-card",
+              out ? "right-2" : "left-2",
+            )}
+          >
+            {emojis.map((e, i) => (
+              <span key={i}>{e}</span>
+            ))}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NoteCard({ n, t, intl }: { n: Note; t: TFn; intl: string }) {
+  return (
+    <div className="my-2.5 flex justify-center">
+      <div className="w-full max-w-md rounded-lg border border-warning/25 bg-warning-soft px-3 py-2 text-sm shadow-card">
+        <p className="mb-0.5 flex items-center gap-1.5 text-xs font-semibold text-warning">
+          <StickyNote aria-hidden className="size-3.5" />
+          {t("অভ্যন্তরীণ নোট")} · {n.userName ?? "—"} · <time title={formatFull(n.createdAt, intl)}>{formatClock(n.createdAt, intl)}</time>
+        </p>
+        <p className="whitespace-pre-wrap break-words text-fg">{n.body}</p>
       </div>
     </div>
   );
@@ -171,138 +285,149 @@ export async function ConversationView({
   const name = c.contactName ?? c.identityDisplayName ?? c.identityExternalId;
   const win = replyWindow(c.channelType, c.lastCustomerMessageAt, { sender: "human" });
   const closed = c.status === "closed";
+  const hiddenNumber = c.channelType === "whatsapp" && isBsuid(c.identityExternalId);
+  const { items, reactions, byExternalId } = buildTimeline(messages, notes);
+  const lastMessage = messages.at(-1);
 
   // Agents may only pick themselves; admins may pick anyone.
   const assignable = viewer.role === "admin" ? users : users.filter((u) => u.id === viewer.id);
 
   return (
     <>
-      <header className="@container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2.5 border-b border-border bg-surface px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 lg:pt-3">
-        {/* Who this is */}
-        <Link href={inboxHref(params, { c: null })} aria-label={t("তালিকায় ফিরুন")} className="order-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-2 md:hidden">
-          <ArrowLeft aria-hidden className="size-5" />
-        </Link>
-        <div className="order-1 flex min-w-0 flex-1 basis-56 items-center gap-3">
-          <Avatar name={name} channel={c.channelType} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="truncate text-lg font-bold tracking-tight">{name}</h2>
-              <ChannelBadge type={c.channelType} />
-              {closed && <Badge>{t("বন্ধ")}</Badge>}
-            </div>
-            <p className="truncate text-sm text-muted">
-              {c.channelType === "whatsapp" && isBsuid(c.identityExternalId) ? t("নম্বর লুকানো (username)") : c.identityExternalId} · {c.channelName}
-            </p>
-          </div>
-        </div>
-
-        {/* The main action, and the rarely used things behind "more" */}
-        <div className="order-2 flex shrink-0 items-center gap-2 @4xl:order-3">
-          <form action={statusAction}>
-            <input type="hidden" name="conversationId" value={c.id} />
-            <input type="hidden" name="status" value={closed ? "open" : "closed"} />
-            <button type="submit" className={buttonClass(closed ? "secondary" : "primary", "sm", "!h-9")}>
-              {closed ? <RotateCcw aria-hidden className="size-4" /> : <CircleCheck aria-hidden className="size-4" />}
-              {closed ? t("আবার খুলুন") : t("সমাধান হয়েছে")}
-            </button>
-          </form>
-          <HeaderMenu conversationId={c.id} contactId={c.contactId} contactName={name} botPaused={c.botPaused && !c.needsHuman} orders={orders} />
-        </div>
-
-        {/* Stage, owner and quick actions: one toolbar (behind a toggle on phones) */}
-        <HeaderDetails>
-          {stages.length > 0 && <StageSelector contactId={c.contactId} currentStageId={c.stageId} stages={stages} />}
-          <AssignSelect conversationId={c.id} current={c.assignedUserId} currentName={c.assigneeName} options={assignable.map((u) => ({ id: u.id, name: u.name }))} />
-          <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-border md:block" />
-          <NewOrderButton contactId={c.contactId} contactLabel={name} conversationId={c.id} openCount={orders.filter((o) => o.status === "pending" || o.status === "in_progress").length} />
-          <TransferDialog
-            conversationId={c.id}
-            currentAssigneeId={c.assignedUserId}
-            currentAssigneeName={c.assigneeName}
-            users={users}
-            viewerId={viewer.id}
-            viewerRole={viewer.role}
-          />
-          <TagsButton contactId={c.contactId} tags={contactTags} allTags={allTags} />
-        </HeaderDetails>
-
-        {c.needsHuman && (
-          <div className="order-4 w-full">
+      <HeaderBar
+        identity={
+          <>
+            <Link href={inboxHref(params, { c: null })} aria-label={t("তালিকায় ফিরুন")} className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 md:hidden">
+              <ArrowLeft aria-hidden className="size-5" />
+            </Link>
+            <Link href={`/contacts/${c.contactId}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 pr-1" title={t("কন্টাক্ট দেখুন")}>
+              <Avatar name={name} channel={c.channelType} size="md" />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="flex items-center gap-2">
+                  <span className="truncate text-base font-bold tracking-tight">{name}</span>
+                  {closed && <Badge className="shrink-0">{t("বন্ধ")}</Badge>}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-muted">
+                  {hiddenNumber ? t("নম্বর লুকানো (username)") : c.identityExternalId} · {c.channelName}
+                </span>
+              </span>
+            </Link>
+          </>
+        }
+        actions={
+          <>
+            <form action={statusAction}>
+              <input type="hidden" name="conversationId" value={c.id} />
+              <input type="hidden" name="status" value={closed ? "open" : "closed"} />
+              <button
+                type="submit"
+                aria-label={closed ? t("আবার খুলুন") : t("সমাধান হয়েছে")}
+                title={closed ? t("আবার খুলুন") : t("সমাধান হয়েছে")}
+                className={buttonClass(closed ? "secondary" : "primary", "sm", "!h-10 !min-w-10 !px-0 sm:!px-3")}
+              >
+                {closed ? <RotateCcw aria-hidden className="size-[18px]" /> : <CircleCheck aria-hidden className="size-[18px]" />}
+                <span className="hidden sm:inline">{closed ? t("আবার খুলুন") : t("সমাধান হয়েছে")}</span>
+              </button>
+            </form>
+            <HeaderMenu conversationId={c.id} contactId={c.contactId} contactName={name} botPaused={c.botPaused && !c.needsHuman} orders={orders} />
+          </>
+        }
+        details={
+          <>
+            {stages.length > 0 && <StageSelector contactId={c.contactId} currentStageId={c.stageId} stages={stages} />}
+            <AssignSelect conversationId={c.id} current={c.assignedUserId} currentName={c.assigneeName} options={assignable.map((u) => ({ id: u.id, name: u.name }))} />
+            <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-border md:block" />
+            <NewOrderButton contactId={c.contactId} contactLabel={name} conversationId={c.id} openCount={orders.filter((o) => o.status === "pending" || o.status === "in_progress").length} />
+            <TransferDialog
+              conversationId={c.id}
+              currentAssigneeId={c.assignedUserId}
+              currentAssigneeName={c.assigneeName}
+              users={users}
+              viewerId={viewer.id}
+              viewerRole={viewer.role}
+            />
+            <TagsButton contactId={c.contactId} tags={contactTags} allTags={allTags} />
+          </>
+        }
+        alert={
+          c.needsHuman ? (
             <Alert tone="danger">
               <strong>{t("bot উত্তর দিতে পারেনি, একজন মানুষ দরকার।")}</strong> {t("আপনি উত্তর দিলে বা কথোপকথন সমাধান করলে এই চিহ্ন সরে যাবে।")}
             </Alert>
-          </div>
-        )}
-      </header>
+          ) : null
+        }
+      />
 
-      <div className="scroll-thin min-h-0 flex-1 space-y-3 overflow-y-auto bg-bg px-3 py-4 sm:px-4">
-        {messages.length === 0 && <p className="py-8 text-center text-sm text-muted">{t("কোনো মেসেজ নেই।")}</p>}
-        {messages.map((m, i) => {
-          const showDay = i === 0 || !sameDay(messages[i - 1].sentAt, m.sentAt);
+      <ChatScroller trigger={`${c.id}:${messages.length}:${notes.length}:${lastMessage?.status ?? ""}`} conversationId={c.id}>
+        {items.length === 0 && <p className="py-8 text-center text-sm text-muted">{t("কোনো মেসেজ নেই।")}</p>}
+        {items.map((item, i) => {
+          const prev = items[i - 1];
+          const showDay = !prev || !sameDay(prev.at, item.at);
+          const day = showDay && (
+            <div className="sticky top-2 z-10 my-3 flex justify-center">
+              <span className="rounded-lg bg-surface/95 px-3 py-1 text-xs font-medium text-muted shadow-card backdrop-blur">{formatDayLabel(item.at, new Date(), intl, t("আজ"))}</span>
+            </div>
+          );
+          if (item.kind === "note") {
+            return (
+              <div key={`n-${item.n.id}`}>
+                {day}
+                <NoteCard n={item.n} t={t} intl={intl} />
+              </div>
+            );
+          }
+          const m = item.m;
+          // A new group starts on a new day, after a note, a different sender, or a pause of 10+ minutes.
+          const first =
+            showDay ||
+            prev.kind !== "message" ||
+            prev.m.direction !== m.direction ||
+            senderLabel(prev.m, t) !== senderLabel(m, t) ||
+            m.sentAt.getTime() - prev.m.sentAt.getTime() > GROUP_GAP_MS;
           return (
-            <div key={m.id} className="space-y-3">
-              {showDay && (
-                <div className="flex justify-center">
-                  <span className="rounded-full border border-border bg-surface px-3 py-0.5 text-xs font-medium text-muted shadow-card">{formatDayLabel(m.sentAt, new Date(), intl, t("আজ"))}</span>
-                </div>
-              )}
-              <Bubble m={m} t={t} intl={intl} num={num} />
+            <div key={m.id}>
+              {day}
+              <Bubble
+                m={m}
+                t={t}
+                intl={intl}
+                num={num}
+                first={first}
+                reactions={m.externalId ? reactions.get(m.externalId) : undefined}
+                quoted={m.quotedId ? (byExternalId.get(m.quotedId) ?? null) : undefined}
+              />
             </div>
           );
         })}
-        <ScrollToBottom trigger={`${c.id}:${messages.length}:${messages.at(-1)?.status ?? ""}`} />
-      </div>
+      </ChatScroller>
 
       {/*
-        Bottom panel. On a phone the reply box must always be on screen, so the extras (window
-        notices, templates, internal notes) sit above it in a capped, scrollable area and the
-        composer is the last thing, padded clear of the home indicator.
+        Bottom panel. On a phone the reply box must always be on screen, so the notices (reply window,
+        templates, hidden number) sit above it in a capped, scrollable area and the composer is last,
+        padded clear of the home indicator.
       */}
       <div className="shrink-0 border-t border-border bg-surface">
-        <div className="scroll-thin max-h-[40dvh] space-y-3 overflow-y-auto px-3 pt-3 sm:px-4 md:max-h-[50dvh]">
-          {c.channelType === "whatsapp" && isBsuid(c.identityExternalId) && <RequestNumber conversationId={c.id} canSend={win.mode === "open"} />}
-          {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
-          {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
-            <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />
-          )}
-          {win.mode === "human_agent_only" && (
-            <Alert tone="info">{t("২৪ ঘণ্টা পার হয়েছে। আপনি এখনো উত্তর দিতে পারবেন (Human Agent), শেষ সময় {time}।", { time: formatFull(win.closesAt, intl) })}</Alert>
-          )}
+        {(hiddenNumber || win.mode !== "open") && (
+          <div className="scroll-thin max-h-[40dvh] space-y-3 overflow-y-auto px-3 pt-3 sm:px-4 md:max-h-[50dvh]">
+            {hiddenNumber && <RequestNumber conversationId={c.id} canSend={win.mode === "open"} />}
+            {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
+            {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
+              <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />
+            )}
+            {win.mode === "human_agent_only" && (
+              <Alert tone="info">{t("২৪ ঘণ্টা পার হয়েছে। আপনি এখনো উত্তর দিতে পারবেন (Human Agent), শেষ সময় {time}।", { time: formatFull(win.closesAt, intl) })}</Alert>
+            )}
+          </div>
+        )}
 
-          {/* Collapsed by default (it used to push the messages off a phone screen); the latest note shows in the row. */}
-          <details className="group rounded-lg border border-border">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-medium text-muted hover:text-fg">
-              <StickyNote aria-hidden className="size-4 shrink-0" />
-              <span className="shrink-0">{t("অভ্যন্তরীণ নোট")}</span>
-              <Badge className="shrink-0">{num(notes.length)}</Badge>
-              {notes.length > 0 && <span className="min-w-0 flex-1 truncate text-xs font-normal group-open:hidden">{notes.at(-1)?.body}</span>}
-              <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="space-y-3 border-t border-border p-3">
-              {notes.length > 0 && (
-                <ul className="scroll-thin max-h-40 space-y-2 overflow-y-auto">
-                  {notes.map((n) => (
-                    <li key={n.id} className="rounded-lg bg-warning-soft px-3 py-2 text-sm">
-                      <p className="whitespace-pre-wrap break-words text-fg">{n.body}</p>
-                      <p className="mt-1 text-xs text-muted">
-                        {n.userName ?? "—"} · {formatFull(n.createdAt, intl)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <NoteForm conversationId={c.id} />
-            </div>
-          </details>
-        </div>
-
-        <div className="px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-4">
+        <div className="px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 sm:px-4">
           <ReplyForm
             conversationId={c.id}
             disabled={win.mode === "closed"}
             quickReplies={quickReplies}
             aiAvailable={aiAvailable}
             aiDisabledReason={aiDisabledReason}
+            noteCount={notes.length}
           />
         </div>
       </div>

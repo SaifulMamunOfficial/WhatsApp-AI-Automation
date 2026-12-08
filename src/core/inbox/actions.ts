@@ -7,7 +7,7 @@ import { requireUser } from "@/core/auth/dal";
 import { db } from "@/db";
 import { addNote, assignConversation, markRead, resumeBot, setConversationStatus, type MutationResult } from "./mutations";
 import { sendReply } from "./send";
-import { sendImageReply } from "./send-image";
+import { sendImageReply, sendVoiceReply } from "./send-image";
 import { sendTemplateToConversation } from "./send-template";
 import { requestPhoneNumber } from "./request-number";
 import { transferConversation } from "./transfer";
@@ -87,6 +87,22 @@ export async function replyAction(_prev: FormState | undefined, formData: FormDa
     { conversationId: id.data, text: String(formData.get("text") ?? ""), sender: "human", userId: user.id },
   );
   if (!result.ok) return { error: result.error };
+  revalidatePath("/inbox");
+  return done();
+}
+
+/** A voice recording from the reply box. */
+export async function voiceAction(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = idSchema.safeParse(formData.get("conversationId"));
+  const file = formData.get("file");
+  if (!id.success || !(file instanceof File) || file.size === 0) return { error: "ভুল অনুরোধ।" };
+  const sent = await sendVoiceReply(
+    db,
+    { adapterFor: getAdapter },
+    { conversationId: id.data, userId: user.id, file: { bytes: new Uint8Array(await file.arrayBuffer()), mimeType: file.type, fileName: file.name || "voice" } },
+  );
+  if (!sent.ok) return { error: sent.error };
   revalidatePath("/inbox");
   return done();
 }

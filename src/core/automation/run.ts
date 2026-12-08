@@ -81,11 +81,11 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
   const [{ inboundCount }] = await db
     .select({ inboundCount: sql<number>`count(*)::int` })
     .from(m)
-    .where(and(eq(m.conversationId, conversation.id), eq(m.direction, "inbound"), eq(m.source, "api")));
+    .where(and(eq(m.conversationId, conversation.id), eq(m.direction, "inbound"), eq(m.source, "api"), ne(m.type, "reaction")));
   const [previous] = await db
     .select({ at: m.sentAt })
     .from(m)
-    .where(and(eq(m.conversationId, conversation.id), ne(m.id, message.id), lt(m.sentAt, message.sentAt)))
+    .where(and(eq(m.conversationId, conversation.id), ne(m.id, message.id), lt(m.sentAt, message.sentAt), ne(m.type, "reaction")))
     .orderBy(desc(m.sentAt))
     .limit(1);
   const [lastBot] = await db
@@ -165,7 +165,7 @@ async function runAi(
   const recent = await db
     .select({ direction: m.direction, text: m.body })
     .from(m)
-    .where(and(eq(m.conversationId, conversationId), isNotNull(m.body)))
+    .where(and(eq(m.conversationId, conversationId), isNotNull(m.body), ne(m.type, "reaction")))
     .orderBy(desc(m.sentAt))
     .limit(HISTORY_FOR_AI);
   const history = recent.reverse().map((r) => ({ direction: r.direction, text: r.text ?? "" }));

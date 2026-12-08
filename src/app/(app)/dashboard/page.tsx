@@ -89,7 +89,7 @@ async function Content() {
 
   return (
     <div className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-6 sm:px-8 sm:py-8">
-      <PageHeader title={t("স্বাগতম, {name}", { name: user.name })} description={t("আজকের কাজের সারসংক্ষেপ")} actions={<Link href="/inbox" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 font-semibold text-brand-fg shadow-card [background-image:var(--brand-grad)]"><Inbox aria-hidden className="size-4" />{t("ইনবক্সে যান")}</Link>} />
+      <PageHeader title={t("স্বাগতম, {name}", { name: user.name })} description={t("আজকের কাজের সারসংক্ষেপ")} actions={<Link href="/inbox" className="hidden min-h-11 items-center lg:inline-flex gap-2 rounded-xl px-4 font-semibold text-brand-fg shadow-card [background-image:var(--brand-grad)]"><Inbox aria-hidden className="size-4" />{t("ইনবক্সে যান")}</Link>} />
 
       {s.needsHuman > 0 && (
         <Alert tone="danger">

@@ -127,8 +127,15 @@ describe("parseWhatsAppWebhook", () => {
     expect(statuses[0]).toMatchObject({ status: "failed", error: "131047 Re-engagement message" });
   });
 
-  it("skips reactions and unknown or malformed input without throwing", () => {
-    expect(parseWhatsAppWebhook(wrap({ from: "1", id: "r", timestamp: "1", type: "reaction", reaction: { emoji: "👍" } })).messages).toEqual([]);
+  it("keeps a reaction as a reaction message (emoji as text, target in raw)", () => {
+    const [m] = parseWhatsAppWebhook(wrap({ from: "1", id: "r", timestamp: "1", type: "reaction", reaction: { message_id: "wamid.T", emoji: "👍" } })).messages;
+    expect(m).toMatchObject({ type: "reaction", text: "👍", direction: "inbound" });
+    expect((m.raw as { reaction: { message_id: string } }).reaction.message_id).toBe("wamid.T");
+    // a removed reaction has an empty emoji
+    expect(parseWhatsAppWebhook(wrap({ from: "1", id: "r2", timestamp: "1", type: "reaction", reaction: { message_id: "wamid.T", emoji: "" } })).messages[0].text).toBeUndefined();
+  });
+
+  it("skips unknown or malformed input without throwing", () => {
     for (const bad of [null, undefined, 42, "x", [], {}, { object: "page" }, { object: "whatsapp_business_account", entry: [null, 1, { changes: [{ value: 5 }] }] }]) {
       expect(parseWhatsAppWebhook(bad)).toEqual({ messages: [], statuses: [] });
     }

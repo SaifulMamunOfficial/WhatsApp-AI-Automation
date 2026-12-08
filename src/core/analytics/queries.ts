@@ -1,4 +1,4 @@
-import { desc, gte, inArray } from "drizzle-orm";
+import { and, desc, gte, inArray, ne } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { officeHoursFromEnv, type OfficeHours } from "@/core/automation/office-hours";
@@ -30,7 +30,7 @@ export async function getAnalytics(db: Db, days: AnalyticsRange, now = new Date(
   const rows = await db
     .select({ conversationId: m.conversationId, direction: m.direction, source: m.source, sentByBot: m.sentByBot, sentByUserId: m.sentByUserId, sentAt: m.sentAt })
     .from(m)
-    .where(gte(m.sentAt, since))
+    .where(and(gte(m.sentAt, since), ne(m.type, "reaction")))
     .orderBy(desc(m.sentAt))
     .limit(MAX_ROWS + 1);
   const truncated = rows.length > MAX_ROWS;

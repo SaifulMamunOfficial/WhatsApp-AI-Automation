@@ -86,7 +86,7 @@ export async function sendMessengerImage(input: SendImageInput, opts: MessengerS
 
   const form = new FormData();
   form.append("recipient", JSON.stringify({ id: input.to }));
-  form.append("message", JSON.stringify({ attachment: { type: input.mimeType.startsWith("video/") ? "video" : "image", payload: { is_reusable: true } } }));
+  form.append("message", JSON.stringify({ attachment: { type: input.mimeType.startsWith("video/") ? "video" : input.mimeType.startsWith("audio/") ? "audio" : "image", payload: { is_reusable: true } } }));
   form.append("messaging_type", input.humanAgent ? "MESSAGE_TAG" : "RESPONSE");
   if (input.humanAgent) form.append("tag", "HUMAN_AGENT");
   form.append("filedata", new Blob([input.bytes as BlobPart], { type: input.mimeType }), input.fileName);

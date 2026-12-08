@@ -146,7 +146,8 @@ export interface SendTextInput {
 
 /** One image to send (JPEG or PNG). The adapter uploads it to the provider, then sends it. */
 /** Files we can send: JPEG/PNG pictures and MP4 video (WhatsApp: 5 MB / 16 MB). */
-export type OutgoingMediaMime = "image/jpeg" | "image/png" | "video/mp4";
+/** Pictures, MP4 video, and voice/audio (Ogg Opus is WhatsApp's voice-note format; MP4/AAC is what Safari records). */
+export type OutgoingMediaMime = "image/jpeg" | "image/png" | "video/mp4" | "audio/ogg" | "audio/mp4";
 
 export interface SendImageInput {
   channelExternalId: string;
@@ -154,10 +155,10 @@ export interface SendImageInput {
   accessToken: string;
   to: string;
   bytes: Uint8Array;
-  /** A picture, or an MP4 video (sent as a video message; same rules otherwise). */
+  /** A picture, an MP4 video or a voice recording (sent as that message type; same rules otherwise). */
   mimeType: OutgoingMediaMime;
   fileName: string;
-  /** WhatsApp only: the text shown under the picture. */
+  /** WhatsApp only: the text shown under the picture or video (audio has none). */
   caption?: string;
   /** Messenger only: send outside the 24h window as a human agent. */
   humanAgent?: boolean;

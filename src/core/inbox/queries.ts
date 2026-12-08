@@ -178,6 +178,10 @@ export async function getConversation(db: Db, id: string, locale: Locale = "bn")
       mediaName: schema.messageMedia.fileName,
       mediaSize: schema.messageMedia.sizeBytes,
       mediaError: schema.messageMedia.error,
+      externalId: schema.messages.externalId,
+      // WhatsApp: a reaction's target, and the message a reply quotes (both from the stored payload).
+      reactionTo: sql<string | null>`${schema.messages.raw}->'reaction'->>'message_id'`,
+      quotedId: sql<string | null>`${schema.messages.raw}->'context'->>'id'`,
     })
     .from(schema.messages)
     .leftJoin(schema.users, eq(schema.users.id, schema.messages.sentByUserId))

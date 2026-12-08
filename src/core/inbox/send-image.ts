@@ -3,6 +3,7 @@ import * as schema from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import { looksLike } from "@/core/media/download";
 import { readMedia, saveMedia } from "@/core/media/storage";
+import { webmOpusToOgg } from "@/core/media/webm-opus";
 import type { OutgoingMediaMime } from "@/channels/types";
 import { publishInboxEvent } from "./events";
 import type { Db } from "./ingest";
@@ -60,6 +61,44 @@ export async function sendImageReply(
     file: { bytes: input.file.bytes, mimeType: mime, fileName: input.file.fileName },
     store: () => saveMedia(input.file.bytes, TYPES[mime], deps.dir),
     caption,
+  });
+}
+
+export const MAX_VOICE_BYTES = 16 * 1024 * 1024; // WhatsApp's limit for audio
+
+/**
+ * Staff send a voice recording from the inbox. Browsers record different formats: Firefox Ogg/Opus
+ * (sent as is), Chrome/Edge WebM/Opus (re-boxed into Ogg/Opus, which WhatsApp needs for voice), Safari
+ * MP4/AAC (sent as audio/mp4). The content is checked, not just the declared type.
+ */
+export async function sendVoiceReply(
+  db: Db,
+  deps: SendImageDeps,
+  input: { conversationId: string; userId: string; file: ImageFile },
+): Promise<SendImageResult> {
+  const { bytes } = input.file;
+  if (bytes.byteLength === 0) return { ok: false, error: "রেকর্ডিং খালি।" };
+  if (bytes.byteLength > MAX_VOICE_BYTES) return { ok: false, error: "ভয়েস মেসেজ ১৬ MB-এর বেশি হতে পারবে না।" };
+  const base = input.file.mimeType.split(";")[0].trim().toLowerCase();
+  const starts = (...sig: number[]) => sig.every((v, i) => bytes[i] === v);
+
+  let out: { bytes: Uint8Array; mimeType: "audio/ogg" | "audio/mp4"; ext: string };
+  if (base === "audio/ogg" && starts(0x4f, 0x67, 0x67, 0x53)) out = { bytes, mimeType: "audio/ogg", ext: "ogg" };
+  else if ((base === "audio/webm" || base === "video/webm") && starts(0x1a, 0x45, 0xdf, 0xa3)) {
+    try {
+      out = { bytes: webmOpusToOgg(bytes), mimeType: "audio/ogg", ext: "ogg" };
+    } catch {
+      return { ok: false, error: "রেকর্ডিংটা পড়া যায়নি। আবার রেকর্ড করুন।" };
+    }
+  } else if (base === "audio/mp4" && looksLike("video/mp4", bytes)) out = { bytes, mimeType: "audio/mp4", ext: "m4a" };
+  else return { ok: false, error: "এই ধরনের অডিও পাঠানো যায় না।" };
+
+  return sendMedia(db, deps, {
+    conversationId: input.conversationId,
+    sender: { kind: "human", userId: input.userId },
+    file: { bytes: out.bytes, mimeType: out.mimeType, fileName: `voice.${out.ext}` },
+    store: () => saveMedia(out.bytes, out.ext, deps.dir),
+    caption: "",
   });
 }
 
@@ -129,11 +168,12 @@ async function sendMedia(
     );
   }
   const humanAgent = window.mode === "human_agent_only";
-  const isVideo = file.mimeType.startsWith("video/");
+  const type = file.mimeType.startsWith("video/") ? "video" : file.mimeType.startsWith("audio/") ? "audio" : "image";
 
   // Keep our own copy first (the inbox shows it from there), then record as pending, then send.
   const storageKey = await input.store();
-  const shownCaption = channel.type === "whatsapp" ? caption : ""; // Messenger sends the caption as a separate text
+  // Messenger sends the caption as a separate text; audio has no caption anywhere.
+  const shownCaption = channel.type === "whatsapp" && type !== "audio" ? caption : "";
   const [pending] = await db
     .insert(schema.messages)
     .values({
@@ -141,7 +181,7 @@ async function sendMedia(
       channelId: channel.id,
       direction: "outbound",
       source: "api",
-      type: isVideo ? "video" : "image",
+      type,
       body: shownCaption || null,
       status: "pending",
       sentByUserId: human?.userId ?? null,
@@ -195,7 +235,7 @@ async function sendMedia(
     .set({
       lastMessageAt: now,
       lastOutboundMessageAt: now,
-      lastMessagePreview: (shownCaption || (isVideo ? "[video]" : "[image]")).slice(0, 200),
+      lastMessagePreview: (shownCaption || `[${type}]`).slice(0, 200),
       // A person stepping in silences the bot; the bot's own picture does not.
       ...(human ? { botPaused: true, needsHuman: false } : {}),
     })

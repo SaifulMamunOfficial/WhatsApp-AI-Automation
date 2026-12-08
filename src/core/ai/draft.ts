@@ -74,7 +74,7 @@ export async function generateAiDraft(db: Db, input: DraftInput): Promise<DraftR
       body: schema.messages.body,
     })
     .from(schema.messages)
-    .where(and(eq(schema.messages.conversationId, conv.id), ne(schema.messages.status, "failed")))
+    .where(and(eq(schema.messages.conversationId, conv.id), ne(schema.messages.status, "failed"), ne(schema.messages.type, "reaction")))
     .orderBy(desc(schema.messages.createdAt))
     .limit(5);
 

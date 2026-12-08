@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, MessageSquare, Search, UserRound } from "lucide-react";
+import { Clock, FileText, Image as ImageIcon, MessageSquare, Mic, Search, UserRound, Video } from "lucide-react";
 import { Avatar, ChannelBadge, EmptyState, cn } from "@/components/ui";
 import { STAGE_COLOR_MAP } from "@/components/stage-pill";
 import { formatSlaBadgeLabel, formatSlaShort } from "@/core/inbox/sla";
@@ -10,6 +10,15 @@ import { getT } from "@/lib/i18n/server";
 import { FiltersSheet } from "./filters-sheet";
 import { InboxFilters } from "./inbox-filters";
 import { inboxHref } from "./inbox-href";
+import { TYPE_LABEL } from "./conversation-view";
+
+const PREVIEW_ICON: Record<string, typeof Mic> = { audio: Mic, image: ImageIcon, video: Video, document: FileText };
+
+/** Media previews are stored as "[audio]", "[image]"...: show a small icon and a word instead. */
+function mediaPreview(preview: string | null): { type: string; caption: string } | null {
+  const m = preview?.match(/^\[([a-z_]+)\]\s*([\s\S]*)$/);
+  return m && TYPE_LABEL[m[1]] ? { type: m[1], caption: m[2] } : null;
+}
 import type { InboxParams } from "./page";
 
 export { ChannelBadge };
@@ -105,7 +114,17 @@ export async function ConversationList({
                   </div>
 
                   <div className="mt-0.5 flex items-center gap-2">
-                    <span className={cn("min-w-0 flex-1 truncate text-sm", unread ? "font-medium text-fg" : "text-muted")}>{c.lastMessagePreview ?? "—"}</span>
+                    <span className={cn("min-w-0 flex-1 truncate text-sm", unread ? "font-medium text-fg" : "text-muted")}>{(() => {
+                        const media = mediaPreview(c.lastMessagePreview);
+                        if (!media) return c.lastMessagePreview ?? "—";
+                        const Icon = PREVIEW_ICON[media.type];
+                        return (
+                          <>
+                            {Icon && <Icon aria-hidden className="mr-1 inline size-3.5 -translate-y-px" />}
+                            {media.caption || t(TYPE_LABEL[media.type])}
+                          </>
+                        );
+                      })()}</span>
                     {c.needsHuman && (
                       <span
                         role="img"

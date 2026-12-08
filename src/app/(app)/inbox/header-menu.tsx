@@ -50,7 +50,7 @@ export function HeaderMenu({
         aria-expanded={open}
         aria-label={t("আরও")}
         title={t("আরও")}
-        className={buttonClass("secondary", "sm", "!size-9 !px-0")}
+        className={buttonClass("secondary", "sm", "!size-10 !px-0")}
       >
         <MoreHorizontal aria-hidden className="size-4" />
       </button>

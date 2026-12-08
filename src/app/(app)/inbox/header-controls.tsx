@@ -1,32 +1,43 @@
 "use client";
 
-import { ChevronDown, UserRound } from "lucide-react";
+import { SlidersHorizontal, UserRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn, fieldClass } from "@/components/ui";
 import { assignAction } from "@/core/inbox/actions";
 import { useI18n } from "@/lib/i18n/client";
 
 /**
- * The toolbar of a conversation (stage, assignee, order, transfer, tags). Always shown on wide screens;
- * on a phone it sits behind a "Details" toggle so the messages keep the screen. On a wide pane it joins
- * the first row; on a narrower one it drops to its own row (container query on the header).
+ * The conversation's header: one row (who it is, the main action, "more"), then the toolbar (stage,
+ * assignee, order, transfer, tags). On wide screens the toolbar is a second, quiet row; on a phone it
+ * hides behind an icon so the messages keep the screen.
  */
-export function HeaderDetails({ children }: { children: ReactNode }) {
+export function HeaderBar({ identity, actions, details, alert }: { identity: ReactNode; actions: ReactNode; details: ReactNode; alert?: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
-    <div className="order-3 w-full @4xl:order-2 @4xl:w-auto">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex min-h-9 w-full items-center justify-between rounded-lg px-1 text-sm font-semibold text-muted md:hidden"
-      >
-        {t("বিস্তারিত ও অ্যাকশন")}
-        <ChevronDown aria-hidden className={cn("size-4 transition-transform", open && "rotate-180")} />
-      </button>
-      <div className={cn("flex-wrap items-center gap-2 pt-2 md:flex md:pt-0", open ? "flex" : "hidden")}>{children}</div>
-    </div>
+    <header className="shrink-0 border-b border-border bg-surface">
+      <div className="flex items-center gap-1.5 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:gap-2 sm:px-4 lg:pt-2">
+        {identity}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {actions}
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-label={t("বিস্তারিত ও অ্যাকশন")}
+            title={t("বিস্তারিত ও অ্যাকশন")}
+            className={cn(
+              "inline-flex size-10 items-center justify-center rounded-xl border transition-colors md:hidden",
+              open ? "border-brand/40 bg-brand-soft text-brand" : "border-border-strong bg-surface text-muted",
+            )}
+          >
+            <SlidersHorizontal aria-hidden className="size-[18px]" />
+          </button>
+        </div>
+      </div>
+      <div className={cn("flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4 md:flex", open ? "flex" : "hidden")}>{details}</div>
+      {alert && <div className="px-3 pb-3 sm:px-4">{alert}</div>}
+    </header>
   );
 }
 

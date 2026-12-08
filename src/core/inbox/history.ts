@@ -54,8 +54,10 @@ export async function ingestHistoryChunk(db: Db, chunk: HistoryChunk): Promise<n
 async function importThread(tx: Tx, channelId: string, thread: HistoryThread) {
   const identity = await ensureIdentityByKey(tx, channelId, thread.contactExternalId, thread.contactName, thread.contactBsuid);
   const msgs = [...thread.messages].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-  const newest = msgs[msgs.length - 1];
-  const newestInbound = [...msgs].reverse().find((m) => m.direction === "inbound");
+  // Reactions never become the preview or the "last customer message".
+  const real = msgs.filter((m) => m.type !== "reaction");
+  const newest = (real.length ? real : msgs)[(real.length ? real : msgs).length - 1];
+  const newestInbound = [...real].reverse().find((m) => m.direction === "inbound");
   const preview = (newest.text?.trim() || `[${newest.type}]`).slice(0, PREVIEW_MAX);
 
   const c = schema.conversations;

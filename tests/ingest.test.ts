@@ -100,6 +100,20 @@ describe("ingestEvents", () => {
     expect(echo).toMatchObject({ direction: "outbound", source: "phone_app" });
   });
 
+  it("a reaction is stored but does not touch preview, unread, reply window, bot pause or the bot", async () => {
+    await ingest([msg()]);
+    const r = await ingest([
+      msg({ externalId: "wamid.react", type: "reaction", text: "👍", timestamp: new Date("2026-01-01T11:00:00Z"), raw: { reaction: { message_id: "wamid.1", emoji: "👍" } } }),
+      msg({ externalId: "wamid.react-echo", type: "reaction", text: "❤️", direction: "outbound", source: "phone_app", timestamp: new Date("2026-01-01T11:01:00Z"), raw: { reaction: { message_id: "wamid.1", emoji: "❤️" } } }),
+    ]);
+    expect(r.stored).toBe(2);
+    expect(r.newInbound).toEqual([]); // no bot reply to a reaction
+    const [conv] = await t.db.select().from(schema.conversations);
+    expect(conv).toMatchObject({ unreadCount: 1, lastMessagePreview: "দাম কত?", botPaused: false });
+    expect(conv.lastCustomerMessageAt?.toISOString()).toBe("2026-01-01T10:00:00.000Z");
+    expect(conv.lastMessageAt.toISOString()).toBe("2026-01-01T10:00:00.000Z");
+  });
+
   it("an out-of-order older message does not rewind the conversation", async () => {
     await ingest([msg({ externalId: "new", text: "নতুন", timestamp: new Date("2026-01-01T12:00:00Z") })]);
     await ingest([msg({ externalId: "old", text: "পুরনো", timestamp: new Date("2026-01-01T09:00:00Z") })]);

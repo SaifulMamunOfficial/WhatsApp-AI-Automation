@@ -42,6 +42,9 @@
   --bubble-out: #ffe9d6;
   --bubble-out-fg: #1b1a17;
   --bubble-out-muted: #6b4a33;
+  /* Chat wallpaper behind the bubbles (warm, like WhatsApp's beige) and its faint dot pattern. */
+  --chat-bg: #f2eee7;
+  --chat-dot: rgb(27 26 23 / 0.045);
   --tick-read: #1a8fd1;
 
   --danger: #c62828;
@@ -87,6 +90,8 @@
     --bubble-out: #5a2e12;
     --bubble-out-fg: #f2efe8;
     --bubble-out-muted: #e0c4ae;
+    --chat-bg: #11100e;
+    --chat-dot: rgb(255 255 255 / 0.035);
     --tick-read: #53bdeb;
 
     --danger: #ff8f85;
@@ -128,6 +133,7 @@
   --color-bubble-out: var(--bubble-out);
   --color-bubble-out-fg: var(--bubble-out-fg);
   --color-bubble-out-muted: var(--bubble-out-muted);
+  --color-chat-bg: var(--chat-bg);
   --color-tick-read: var(--tick-read);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
@@ -193,6 +199,13 @@ input[type="radio"] {
   height: 1.25rem;
   flex-shrink: 0;
   accent-color: var(--brand);
+}
+
+/* The conversation's wallpaper: a quiet dot grid on --chat-bg, so white bubbles stand out. */
+.chat-wallpaper {
+  background-color: var(--chat-bg);
+  background-image: radial-gradient(var(--chat-dot) 1px, transparent 1.2px);
+  background-size: 16px 16px;
 }
 
 /* Phones: no sideways page wobble, and no grey flash on tap. */

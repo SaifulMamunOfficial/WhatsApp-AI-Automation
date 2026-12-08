@@ -62,7 +62,7 @@ export async function getDashboardStats(db: Db, now = new Date()): Promise<Dashb
           human: sql<number>`count(*) filter (where ${m.direction} = 'outbound' and not ${m.sentByBot})::int`,
         })
         .from(m)
-        .where(and(gte(m.sentAt, since), ne(m.source, "history")))
+        .where(and(gte(m.sentAt, since), ne(m.source, "history"), ne(m.type, "reaction")))
         .groupBy(dayKey),
       db.select({ n: count() }).from(cv).where(eq(cv.status, "open")),
       db.select({ n: count() }).from(cv).where(and(eq(cv.status, "open"), sql`${cv.unreadCount} > 0`)),
