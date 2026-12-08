@@ -331,3 +331,126 @@ html {
 .anim-rise {
   animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+/* ---- Splash screen (src/components/splash-screen.tsx) -------------------------------------
+   Shown while the signed-in shell loads. Everything fades in after 150ms so a fast load shows
+   only the plain background, never a flash of logo. */
+.splash-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(32rem 32rem at 50% 44%, color-mix(in srgb, var(--logo) 16%, transparent), transparent 62%),
+    radial-gradient(color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 1.3px) 0 0 / 22px 22px;
+  -webkit-mask-image: radial-gradient(38rem 38rem at 50% 44%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(38rem 38rem at 50% 44%, #000 30%, transparent 75%);
+  animation: fade-in 700ms ease-out 150ms both;
+}
+.splash-content {
+  animation: rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) 150ms both;
+}
+.splash-foot {
+  animation: fade-in 600ms ease-out 450ms both;
+}
+
+/* The logo tile: warm gradient, inner highlight, soft orange glow; it breathes gently. */
+.splash-tile {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--logo) 78%, #fff) 0%, var(--logo) 45%, color-mix(in srgb, var(--logo) 82%, #7a1d00) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 10px 30px -6px color-mix(in srgb, var(--logo) 60%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.12);
+  animation: splash-breathe 2.4s ease-in-out infinite;
+}
+/* Rings that spread out from the tile, like a message going out. */
+.splash-ripple {
+  position: absolute;
+  inset: 28px;
+  border-radius: 30px;
+  border: 2px solid color-mix(in srgb, var(--logo) 55%, transparent);
+  opacity: 0;
+  animation: splash-ripple 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.splash-ripple-late {
+  animation-delay: 1.2s;
+}
+/* "Someone is typing…" bubble on the tile's corner. */
+.splash-typing i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--brand);
+  animation: splash-dot 1.2s ease-in-out infinite;
+}
+.splash-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.splash-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+/* Indeterminate progress: a short gradient bar sliding across. */
+.splash-bar span {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: inherit;
+  background-image: var(--brand-grad);
+  animation: splash-slide 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes splash-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.03);
+  }
+}
+@keyframes splash-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+@keyframes splash-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+@keyframes splash-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Reduced motion: no looping movement at all (the global rule would make loops flicker);
+   a still logo and a half-filled bar instead. */
+@media (prefers-reduced-motion: reduce) {
+  .splash-tile,
+  .splash-ripple,
+  .splash-typing i,
+  .splash-bar span {
+    animation: none !important;
+  }
+  .splash-typing i {
+    opacity: 0.7;
+  }
+  .splash-bar span {
+    transform: translateX(75%);
+  }
+}
