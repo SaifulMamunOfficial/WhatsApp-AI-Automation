@@ -223,4 +223,6 @@ export const settings: Record<string, string> = {
   "bot-এর নাম": "Bot name",
   "bot-এর মেসেজের ওপরে ইনবক্সে দেখায়, আর AI গ্রাহককে এই নামে নিজের পরিচয় দেয়।": "Shown above the bot's messages in the inbox; the AI also introduces itself to customers by this name.",
   "bot-এর নাম ১ থেকে ৬০ অক্ষরের মধ্যে দিন।": "Enter a bot name of 1 to 60 characters.",
+  "AI-র শেষ ব্যর্থতা: {time}": "Last AI failure: {time}",
+  "এমন হলে bot উত্তর দেয় না, কথোপকথনে ‘মানুষ দরকার’ চিহ্ন বসে। ‘পরীক্ষা করুন’ চেপে key ও মডেল যাচাই করুন।": "When this happens the bot does not answer and the conversation is marked “Needs a human”. Press “Test” to check the key and model.",
 };

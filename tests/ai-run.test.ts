@@ -14,6 +14,7 @@ import type { NormalizedMessage } from "@/channels/types";
 import { DEFAULT_BOT_NAME, getBotName, parseBotName, setBotName } from "@/core/automation/bot-name";
 import { buildSystemPrompt } from "@/core/ai/answer";
 import { subscribeInbox, type InboxEvent } from "@/core/inbox/events";
+import { getLastAiError } from "@/core/ai/last-error";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -185,6 +186,8 @@ describe("AI bot", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].text).toBe("স্বাগতম");
     expect(await conv()).toMatchObject({ needsHuman: true, botPaused: false });
+    // Admins can see why on the Configuration page.
+    expect(await getLastAiError(t.db)).toMatchObject({ provider: "anthropic", error: "overloaded" });
   });
 
   it("an unparseable model reply becomes a handoff, not a garbled message", async () => {

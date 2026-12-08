@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { AlertTriangle, KeyRound, ListChecks, Zap } from "lucide-react";
 import { requireRole } from "@/core/auth/dal";
 import { listProviderStatus } from "@/core/ai/config";
+import { getLastAiError } from "@/core/ai/last-error";
+import { formatFull } from "@/lib/format";
 import { queueSummary } from "@/core/jobs/queue";
 import { db } from "@/db";
 import { Alert, Badge, Card, PageHeader, PageShell, StatCard } from "@/components/ui";
@@ -27,9 +29,10 @@ const META: Record<ProviderView["provider"], Pick<ProviderView, "label" | "vendo
 
 async function Content() {
   await requireRole("admin");
-  const { t, num } = await getT();
+  const { t, num, intl } = await getT();
   const statuses = await listProviderStatus(db);
   const jobs = await queueSummary(db);
+  const lastAiError = await getLastAiError(db);
   const anyActive = statuses.some((s) => s.active && s.hasKey);
   const anyKey = statuses.some((s) => s.hasKey || s.envKey);
 
@@ -60,6 +63,16 @@ async function Content() {
           ))}
         </div>
       </section>
+
+      {lastAiError && (
+        <Alert tone="warning">
+          <strong>{t("AI-র শেষ ব্যর্থতা: {time}", { time: formatFull(new Date(lastAiError.at), intl) })}</strong>{" "}
+          <span className="break-words">
+            ({lastAiError.provider}) {lastAiError.error}
+          </span>
+          <span className="mt-1 block text-xs">{t("এমন হলে bot উত্তর দেয় না, কথোপকথনে ‘মানুষ দরকার’ চিহ্ন বসে। ‘পরীক্ষা করুন’ চেপে key ও মডেল যাচাই করুন।")}</span>
+        </Alert>
+      )}
 
       <section className="space-y-3">
         <div>

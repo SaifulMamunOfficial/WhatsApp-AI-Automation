@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/db/schema";
 import { getActiveProvider, listProviderStatus, removeProviderKey, saveProvider, testProvider } from "@/core/ai/config";
-import { geminiProvider } from "@/core/ai/providers";
+import { geminiProvider, geminiThinksLittle } from "@/core/ai/providers";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -71,6 +71,25 @@ describe("getActiveProvider", () => {
     expect(url).toContain("/models/gemini-test:generateContent");
     expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("gem-key-0000aaaa");
     expect(url).not.toContain("gem-key"); // the key is never in the URL
+  });
+
+  it("asks Gemini 3+ to think little and leaves room for thinking tokens", async () => {
+    const body = async (model: string) => {
+      const fetchImpl = ok({ candidates: [{ content: { parts: [{ text: "x", thought: true }, { text: '{"ok":true}' }] } }] });
+      const text = await geminiProvider({ apiKey: "k", model, fetchImpl: fetchImpl as unknown as typeof fetch }).complete({ system: "s", turns: [{ role: "user", content: "hi" }], maxTokens: 600 });
+      expect(text).toBe('{"ok":true}'); // thought parts are not part of the answer
+      const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+      return JSON.parse(String(init.body)).generationConfig;
+    };
+    expect(await body("gemini-3.8-flash")).toMatchObject({ maxOutputTokens: 2648, thinkingConfig: { thinkingLevel: "low" } });
+    expect((await body("gemini-2.5-flash")).thinkingConfig).toBeUndefined();
+    expect(geminiThinksLittle("gemini-flash-latest")).toBe(false);
+  });
+
+  it("says why Gemini returned nothing", async () => {
+    const fetchImpl = ok({ candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }] });
+    const p = geminiProvider({ apiKey: "k", model: "gemini-3.8-flash", fetchImpl: fetchImpl as unknown as typeof fetch });
+    await expect(p.complete({ system: "s", turns: [{ role: "user", content: "hi" }], maxTokens: 10 })).rejects.toThrow("empty response (MAX_TOKENS)");
   });
 
   it("falls back to the .env key when nothing is active in the database", async () => {

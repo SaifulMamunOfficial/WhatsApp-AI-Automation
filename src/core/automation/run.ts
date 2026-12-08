@@ -12,6 +12,7 @@ import { parseAutomation, type Automation } from "./config";
 import { botDueAt, getHumanWaitMinutes, humanRepliedSince, liftPause, newerCustomerMessage } from "./bot-resume";
 import { enqueue } from "@/core/jobs/queue";
 import { getBotName } from "./bot-name";
+import { recordAiError } from "@/core/ai/last-error";
 import { askConsentIfDue } from "./consent";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
@@ -195,6 +196,7 @@ async function runAi(
 
   // Provider failure: do not leave the customer unanswered without a trace. Flag it for staff
   // and fall back to the plain rules (after-hours notice / welcome) if one applies.
+  await recordAiError(db, a.provider.name, result.error);
   await markNeedsHuman(db, conversationId, { pauseBot: false });
   const fallback = decideAutomation(a.automations, { ...ctx, aiAvailable: false });
   if (fallback.action !== "reply") return { decision: fallback, ai: result };
