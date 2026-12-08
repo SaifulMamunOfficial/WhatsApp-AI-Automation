@@ -144,47 +144,47 @@ describe("AI bot", () => {
     expect(complete).not.toHaveBeenCalled();
   });
 
-  it("on handoff: flags 'needs a human', silences the bot, and tells the customer once", async () => {
-    const { send, receive } = setup('{"answer":null,"handoff":true,"reason":"অভিযোগ"}');
-    await receive(inbound("আমার টাকা ফেরত চাই", "m1"));
+  it("on handoff: flags 'needs a human', tells the customer, and keeps answering what it can", async () => {
+    const { send, complete, receive } = setup('{"answer":null,"handoff":true,"reason":"অভিযোগ"}');
+    await receive(inbound("আমার টাকা ফেরত চাই", "m1", NOW.getTime() - 60_000));
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0].text).toBe(HANDOFF);
-    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: true, status: "open" });
+    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: false, status: "open" });
 
-    send.mockClear();
-    await receive(inbound("কেউ আছেন?", "m2", NOW.getTime() - 30_000));
-    expect(send).not.toHaveBeenCalled(); // bot stays silent until a person acts
+    // The next question is in the knowledge base: answered, and the flag stays for staff.
+    complete.mockResolvedValueOnce(ANSWER);
+    await receive(inbound("ভর্তি ফি কত?", "m2", NOW.getTime() - 30_000));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].text).toBe("ফি ৫০০০ টাকা।");
+    expect(await conv()).toMatchObject({ needsHuman: true });
   });
 
-  it("sends the handoff message once until a person writes, even if the bot comes back meanwhile", async () => {
+  it("sends the handoff message at most once a day, even when staff wrote in between", async () => {
     const { send, complete, receive } = setup('{"answer":null,"handoff":true,"reason":"জানি না"}');
     await receive(inbound("হোস্টেল আছে?", "h1", NOW.getTime() - 90_000));
     expect(send).toHaveBeenCalledTimes(1);
 
-    // Something lifted the pause (an admin pressed "resume bot", or a stray echo): the AI runs again,
-    // still cannot answer, but the customer is not told the same thing twice.
-    await t.db.update(schema.conversations).set({ botPaused: false, needsHuman: false });
-    await receive(inbound("কেউ আছেন?", "h2", NOW.getTime() - 60_000));
+    // A message from the phone app (staff) clears the flag; the customer asks something else the AI
+    // cannot answer: flagged again, but not told the same thing a second time.
+    await ingestEvents(t.db, { statuses: [], messages: [{ ...inbound("দেখছি", "ph1", NOW.getTime() - 80_000), direction: "outbound", source: "phone_app", contactName: undefined }] });
+    expect(await conv()).toMatchObject({ needsHuman: false, botPaused: true });
+    await receive(inbound("আর বাস সার্ভিস?", "h2", NOW.getTime() - 60_000));
     expect(complete).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: true });
+    expect(await conv()).toMatchObject({ needsHuman: true });
 
-    // A person answered; a later question the AI cannot answer gets the handoff message again.
-    const [u] = await t.db.insert(schema.users).values({ email: "p@x.com", name: "P", passwordHash: "x", role: "agent" }).returning({ id: schema.users.id });
-    const human = await sendReply(t.db, { adapterFor: () => ({ sendText: async () => ({ externalId: "hum1" }) }), now: () => new Date(NOW.getTime() + 1_000) }, { conversationId: (await conv()).id, text: "দেখছি", sender: "human", userId: u.id });
-    expect(human.ok).toBe(true);
-    await t.db.update(schema.conversations).set({ botPaused: false });
+    // A day later the message may go again.
     const later = setup('{"answer":null,"handoff":true}');
-    const at = new Date(NOW.getTime() + 10_000);
+    const at = new Date(NOW.getTime() + 25 * 60 * 60_000);
     later.deps.now = () => at;
     later.deps.send.now = () => at;
-    await later.receive(inbound("আর বাস সার্ভিস?", "h3", NOW.getTime() + 5_000));
+    await later.receive(inbound("ক্যান্টিন আছে?", "h3", at.getTime() - 10_000));
     expect(later.send).toHaveBeenCalledTimes(1);
     expect(later.send.mock.calls[0][0].text).toBe(HANDOFF);
   });
 
   it("an early WhatsApp echo of the bot's own handoff does not count as a person replying", async () => {
-    const { complete, receive, deps } = setup('{"answer":null,"handoff":true}');
+    const { send, complete, receive, deps } = setup('{"answer":null,"handoff":true}');
     // Meta echoes the message back before the send call returns its id.
     deps.send.adapterFor = () => ({
       sendText: async (p: { text: string }) => {
@@ -193,18 +193,26 @@ describe("AI bot", () => {
       },
     });
     await receive(inbound("হোস্টেল আছে?", "e1"));
-    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: true });
+    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: false });
     const rows = await t.db.select().from(schema.messages).where(eq(schema.messages.direction, "outbound"));
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ externalId: "echo-wamid", source: "api", sentByBot: true, body: HANDOFF });
 
-    // The customer writes again: still waiting for a person, so the bot stays silent.
+    // The customer writes again: the AI tries, still cannot answer, and nothing more is sent.
     await receive(inbound("কেউ আছেন?", "e2", NOW.getTime() - 30_000));
-    expect(complete).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(send).not.toHaveBeenCalled();
+    expect((await t.db.select().from(schema.messages).where(eq(schema.messages.direction, "outbound")))).toHaveLength(1);
 
     // A real reply typed on the phone still pauses the bot and clears the flag.
     await ingestEvents(t.db, { statuses: [], messages: [{ ...inbound("আসছি", "phone1"), direction: "outbound", source: "phone_app", contactName: undefined, timestamp: NOW }] });
     expect(await conv()).toMatchObject({ needsHuman: false, botPaused: true });
+  });
+
+  it("the prompt keeps chit-chat and 'you answer' messages away from handoff", () => {
+    const prompt = buildSystemPrompt([]);
+    expect(prompt).toContain("handoff করবে না যদি মেসেজে কোনো নির্দিষ্ট প্রশ্ন না থাকে");
+    expect(prompt).toContain("গ্রাহক সত্যিই মানুষ চাইলে তবেই");
   });
 
   it("a voice message is flagged for a person and the customer is told once, until a person writes", async () => {

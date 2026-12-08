@@ -44,6 +44,8 @@ export type RunResult =
 
 const HISTORY_FOR_AI = 10;
 const HOUR = 60 * 60 * 1000;
+/** The "a representative will answer" message goes at most this often per conversation. */
+const HANDOFF_NOTICE_EVERY_MS = 24 * HOUR;
 
 type Row = { message: typeof schema.messages.$inferSelect; conversation: typeof schema.conversations.$inferSelect; channel: typeof schema.channels.$inferSelect };
 
@@ -187,11 +189,12 @@ async function runAi(
   const now = ctx.now;
 
   const handoff = async (outcome: AiOutcome): Promise<RunResult> => {
-    // A person must take over: flag it, silence the bot here, and tell the customer.
-    await markNeedsHuman(db, conversationId, { pauseBot: true });
-    // The customer is told once per wait for a person: if the bot already said it and no person has
-    // written since, saying it again (however the bot came back) only annoys them.
-    if (await noticeAlreadySent(db, conversationId, decision.handoffText)) return { decision, ai: outcome };
+    // A person must look at this: flag it for staff. The bot is NOT silenced: the customer's next
+    // question may be one the AI can answer, and a person's own reply pauses the bot anyway.
+    await markNeedsHuman(db, conversationId, { pauseBot: false });
+    // The customer hears "a representative will answer" at most once a day; later questions the AI
+    // cannot answer are only flagged. Saying it again (even after staff wrote) only annoys them.
+    if (await noticeSentWithin(db, conversationId, decision.handoffText, HANDOFF_NOTICE_EVERY_MS, now)) return { decision, ai: outcome };
     const sent = await sendReply(db, deps.send, { conversationId, text: decision.handoffText, sender: "bot" });
     return { decision, sent, ai: outcome };
   };
@@ -251,6 +254,17 @@ async function noticeAlreadySent(db: Db, conversationId: string, text: string): 
     .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, false), ne(m.type, "reaction"), gt(m.sentAt, lastHandoff.at)))
     .limit(1);
   return !lastPerson;
+}
+
+/** Has the bot sent this notice in the last `withinMs`? */
+async function noticeSentWithin(db: Db, conversationId: string, text: string, withinMs: number, now: Date): Promise<boolean> {
+  const m = schema.messages;
+  const [row] = await db
+    .select({ id: m.id })
+    .from(m)
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, true), eq(m.body, text), ne(m.status, "failed"), gt(m.sentAt, new Date(now.getTime() - withinMs))))
+    .limit(1);
+  return !!row;
 }
 
 async function markNeedsHuman(db: Db, conversationId: string, opts: { pauseBot: boolean }) {
