@@ -48,6 +48,9 @@ const conversationColumns = {
   stageColorKey: schema.lifecycleStages.colorKey,
   identityExternalId: schema.contactIdentities.externalId,
   identityDisplayName: schema.contactIdentities.displayName,
+  identityId: schema.contactIdentities.id,
+  /** Set when we hold the person's profile picture (Messenger); served by /api/avatar/<identityId>. */
+  hasAvatar: sql<boolean>`${schema.contactIdentities.avatarKey} is not null`,
 };
 
 function baseQuery(db: Db) {

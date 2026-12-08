@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, FileText, Image as ImageIcon, MessageSquare, Mic, Search, UserRound, Video } from "lucide-react";
+import { Clock, FileText, Image as ImageIcon, MessageSquare, Mic, UserRound, Video } from "lucide-react";
 import { Avatar, ChannelBadge, EmptyState, cn } from "@/components/ui";
 import { STAGE_COLOR_MAP } from "@/components/stage-pill";
 import { formatSlaBadgeLabel, formatSlaShort } from "@/core/inbox/sla";
@@ -9,6 +9,7 @@ import { formatListTime } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { FiltersSheet } from "./filters-sheet";
 import { InboxFilters } from "./inbox-filters";
+import { LiveSearch } from "./live-search";
 import { inboxHref } from "./inbox-href";
 import { TYPE_LABEL } from "./conversation-view";
 
@@ -49,24 +50,7 @@ export async function ConversationList({
         </div>
 
         <div className="flex items-center gap-2">
-        <form action="/inbox" role="search" className="relative min-w-0 flex-1">
-          {params.channel && <input type="hidden" name="channel" value={params.channel} />}
-          {params.assigned !== "all" && <input type="hidden" name="assigned" value={params.assigned} />}
-          {params.status !== "open" && <input type="hidden" name="status" value={params.status} />}
-          {params.needs && <input type="hidden" name="needs" value={params.needs} />}
-          {params.unreplied && <input type="hidden" name="unreplied" value={params.unreplied} />}
-          {params.stage && <input type="hidden" name="stage" value={params.stage} />}
-          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            name="q"
-            defaultValue={params.q ?? ""}
-            maxLength={100}
-            aria-label={t("কথোপকথন খুঁজুন")}
-            placeholder={t("নাম, নম্বর বা মেসেজ")}
-            className="block min-h-11 w-full rounded-xl border border-border-strong bg-surface pl-10 pr-3 text-[15px] transition-colors placeholder:text-muted/70 hover:border-muted focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
-          />
-        </form>
+        <LiveSearch params={params} />
         <div className="md:hidden">
           <FiltersSheet params={params} stages={stages} unrepliedCount={unrepliedCount} />
         </div>
@@ -104,7 +88,7 @@ export async function ConversationList({
                   selected ? "bg-brand-soft/70 before:opacity-100" : "before:opacity-0 hover:bg-surface-2/80",
                 )}
               >
-                <Avatar name={name} channel={c.channelType} size="md" />
+                <Avatar name={name} channel={c.channelType} size="md" src={c.hasAvatar ? `/api/avatar/${c.identityId}` : null} />
                 <div className="min-w-0 flex-1 leading-snug">
                   <div className="flex items-baseline gap-2">
                     <span className={cn("min-w-0 flex-1 truncate text-[15px] tracking-tight text-fg", unread ? "font-bold" : "font-semibold")}>{name}</span>

@@ -73,7 +73,7 @@ async function Content({ params, searchParams }: Props) {
           {tr("← সব কন্টাক্ট")}
         </Link>
         <div className="flex flex-wrap items-center gap-4">
-          <Avatar name={title} channel={identities[0]?.channelType} size="lg" />
+          <Avatar name={title} channel={identities[0]?.channelType} size="lg" src={(() => { const p = identities.find((i) => i.avatarKey); return p ? `/api/avatar/${p.id}` : null; })()} />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>

@@ -60,6 +60,10 @@ export const contactIdentities = pgTable(
     bsuid: text("bsuid"),
     // Name as reported by the channel (WhatsApp profile name, Facebook name).
     displayName: text("display_name"),
+    // Messenger only (WhatsApp's API gives no profile pictures): our stored copy of the person's
+    // Facebook profile picture (a MEDIA_DIR key; Facebook's own link expires), and when we last asked.
+    avatarKey: text("avatar_key"),
+    profileFetchedAt: timestamp("profile_fetched_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

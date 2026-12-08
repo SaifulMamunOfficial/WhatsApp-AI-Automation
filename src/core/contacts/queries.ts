@@ -21,7 +21,7 @@ export interface ContactListItem {
   stageId: string | null;
   stageName: string | null;
   stageColorKey: string | null;
-  identities: { id: string; externalId: string; channelType: "whatsapp" | "messenger"; channelName: string }[];
+  identities: { id: string; externalId: string; channelType: "whatsapp" | "messenger"; channelName: string; hasAvatar: boolean }[];
   tags: { id: string; name: string; color: string | null }[];
   lastMessageAt: Date | null;
 }
@@ -88,7 +88,7 @@ export async function listContacts(db: Db, f: ContactFilters): Promise<{ items: 
   const ids = rows.map((r) => r.id);
   const identities = ids.length
     ? await db
-        .select({ id: ci.id, contactId: ci.contactId, externalId: ci.externalId, channelType: schema.channels.type, channelName: schema.channels.name })
+        .select({ id: ci.id, contactId: ci.contactId, externalId: ci.externalId, channelType: schema.channels.type, channelName: schema.channels.name, avatarKey: ci.avatarKey })
         .from(ci)
         .innerJoin(schema.channels, eq(schema.channels.id, ci.channelId))
         .where(inArray(ci.contactId, ids))
@@ -111,7 +111,7 @@ export async function listContacts(db: Db, f: ContactFilters): Promise<{ items: 
     stageColorKey: r.stageColorKey,
     // The aggregate subquery can come back as a string from some drivers.
     lastMessageAt: r.lastMessageAt ? new Date(r.lastMessageAt) : null,
-    identities: identities.filter((i) => i.contactId === r.id).map((i) => ({ id: i.id, externalId: i.externalId, channelType: i.channelType, channelName: i.channelName })),
+    identities: identities.filter((i) => i.contactId === r.id).map((i) => ({ id: i.id, externalId: i.externalId, channelType: i.channelType, channelName: i.channelName, hasAvatar: !!i.avatarKey })),
     tags: tagRows.filter((t) => t.contactId === r.id).map((t) => ({ id: t.id, name: t.name, color: t.color })),
   }));
   return { items, total, page };
@@ -139,7 +139,7 @@ export async function getContactDetail(db: Db, id: string) {
   if (!contact) return null;
 
   const identities = await db
-    .select({ id: schema.contactIdentities.id, externalId: schema.contactIdentities.externalId, displayName: schema.contactIdentities.displayName, channelType: schema.channels.type, channelName: schema.channels.name })
+    .select({ id: schema.contactIdentities.id, externalId: schema.contactIdentities.externalId, displayName: schema.contactIdentities.displayName, channelType: schema.channels.type, channelName: schema.channels.name, avatarKey: schema.contactIdentities.avatarKey })
     .from(schema.contactIdentities)
     .innerJoin(schema.channels, eq(schema.channels.id, schema.contactIdentities.channelId))
     .where(eq(schema.contactIdentities.contactId, id));

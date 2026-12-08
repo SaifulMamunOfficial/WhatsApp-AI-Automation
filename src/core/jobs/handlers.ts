@@ -7,6 +7,7 @@ import { runAutomationForMessage, type RunDeps } from "@/core/automation/run";
 import { askConsentIfDue, type ConsentDeps } from "@/core/automation/consent";
 import type { Db } from "@/core/inbox/ingest";
 import { downloadAndNotify } from "@/core/media/notify";
+import { refreshMessengerProfile, type ProfileDeps } from "@/core/contacts/profile";
 import type { Handlers } from "./queue";
 
 // What the worker does for each kind of job. A handler that THROWS is retried by the queue
@@ -14,9 +15,11 @@ import type { Handlers } from "./queue";
 
 export const AUTOMATION_QUEUE = "automation";
 export const MEDIA_QUEUE = "media";
+export const PROFILE_QUEUE = "profile";
 
 const automationPayload = z.object({ conversationId: z.uuid(), messageExternalId: z.string().min(1) });
 const mediaPayload = z.object({ mediaId: z.uuid() });
+const profilePayload = z.object({ identityId: z.uuid() });
 
 /**
  * True when the bot already answered this customer message. A job that crashed after sending the
@@ -57,6 +60,15 @@ export function mediaHandler(download: (mediaId: string) => Promise<"ready" | "f
   };
 }
 
+/** Messenger name + picture lookup. Meta refusing is final (tried again a week later); network trouble throws and is retried. */
+export function profileHandler(database: Db = db, deps: ProfileDeps = {}) {
+  return async (payload: unknown): Promise<void> => {
+    const p = profilePayload.safeParse(payload);
+    if (!p.success) return;
+    await refreshMessengerProfile(database, deps, p.data.identityId);
+  };
+}
+
 export function defaultHandlers(): Handlers {
-  return { [AUTOMATION_QUEUE]: automationHandler(), [MEDIA_QUEUE]: mediaHandler() };
+  return { [AUTOMATION_QUEUE]: automationHandler(), [MEDIA_QUEUE]: mediaHandler(), [PROFILE_QUEUE]: profileHandler() };
 }

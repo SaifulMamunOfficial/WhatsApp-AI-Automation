@@ -143,7 +143,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
                   return (
                     <li key={c.id}>
                       <Link href={`/contacts/${c.id}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2">
-                        <Avatar name={name} channel={c.identities[0]?.channelType} />
+                        <Avatar name={name} channel={c.identities[0]?.channelType} src={(() => { const p = c.identities.find((i) => i.hasAvatar); return p ? `/api/avatar/${p.id}` : null; })()} />
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="truncate font-semibold">{name}</p>

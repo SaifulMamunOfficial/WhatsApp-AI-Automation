@@ -184,7 +184,7 @@ function hueOf(name: string): number {
 }
 
 /** Round initial avatar in a soft colour of its own; a corner dot tells the channel. */
-export function Avatar({ name, channel, size = "md" }: { name: string; channel?: "whatsapp" | "messenger"; size?: "xs" | "sm" | "md" | "lg" }) {
+export function Avatar({ name, channel, size = "md", src }: { name: string; channel?: "whatsapp" | "messenger"; size?: "xs" | "sm" | "md" | "lg"; /** A profile picture, drawn over the initial (which shows while it loads or if it fails). */ src?: string | null }) {
   const initial = Array.from(name.trim())[0]?.toUpperCase() ?? "?";
   const dim = { xs: "size-5 text-[10px]", sm: "size-8 text-sm", md: "size-11 text-base", lg: "size-12 text-lg" }[size];
   // The little channel badge on the corner: a coloured disc with a white glyph, ringed to cut it out of the avatar.
@@ -197,13 +197,17 @@ export function Avatar({ name, channel, size = "md" }: { name: string; channel?:
         aria-hidden
         style={{ "--av-h": hueOf(name) } as React.CSSProperties}
         className={cn(
-          "inline-flex items-center justify-center rounded-full font-bold shadow-[inset_0_0_0_1px_hsl(var(--av-h)_50%_50%/0.12)]",
+          "relative inline-flex items-center justify-center overflow-hidden rounded-full font-bold shadow-[inset_0_0_0_1px_hsl(var(--av-h)_50%_50%/0.12)]",
           "bg-[linear-gradient(145deg,hsl(var(--av-h)_85%_92%),hsl(var(--av-h)_72%_82%))] text-[hsl(var(--av-h)_60%_24%)]",
           "dark:bg-[linear-gradient(145deg,hsl(var(--av-h)_36%_30%),hsl(var(--av-h)_34%_22%))] dark:text-[hsl(var(--av-h)_85%_90%)]",
           dim,
         )}
       >
         {initial}
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element -- private, signed-in route
+          <img src={src} alt="" loading="lazy" className="absolute inset-0 size-full rounded-full object-cover" />
+        )}
       </span>
       {channel && badge && (
         <span

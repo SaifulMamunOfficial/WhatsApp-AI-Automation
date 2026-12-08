@@ -329,7 +329,7 @@ export async function ConversationView({
         identity={
           <>
             <Link href={`/contacts/${c.contactId}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 pr-1" title={t("কন্টাক্ট দেখুন")}>
-              <Avatar name={name} channel={c.channelType} size="md" />
+              <Avatar name={name} channel={c.channelType} size="md" src={c.hasAvatar ? `/api/avatar/${c.identityId}` : null} />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="flex items-center gap-2">
                   <span className="truncate text-base font-bold tracking-tight">{name}</span>
