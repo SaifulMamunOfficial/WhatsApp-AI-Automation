@@ -13,6 +13,7 @@ import { decideAutomation, type AutomationContext } from "@/core/automation/engi
 import type { NormalizedMessage } from "@/channels/types";
 import { DEFAULT_BOT_NAME, getBotName, parseBotName, setBotName } from "@/core/automation/bot-name";
 import { buildSystemPrompt } from "@/core/ai/answer";
+import { getAiInstructions } from "@/core/ai/instructions";
 import { subscribeInbox, type InboxEvent } from "@/core/inbox/events";
 import { getLastAiError } from "@/core/ai/last-error";
 import { createTestDb } from "./helpers/test-db";
@@ -89,6 +90,29 @@ describe("AI bot", () => {
     expect(send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা।");
     const c = await conv();
     expect(c).toMatchObject({ needsHuman: false, botPaused: false });
+  });
+
+  it("lays out answers for the channel and follows the admin's instructions", async () => {
+    const first = setup(ANSWER);
+    await first.receive(inbound("ফি কত?", "f1"));
+    const plain = first.complete.mock.calls[0][0].system as string;
+    expect(plain).toContain("উত্তর সাজানোর নিয়ম");
+    expect(plain).toContain("এটা WhatsApp"); // the test channel is WhatsApp: *bold* allowed
+    expect(plain).not.toContain("<admin_instructions>");
+
+    expect(await saveAiSettings(t.db, { enabled: true, handoffText: HANDOFF, maxRepliesPerHour: 3, instructions: "x".repeat(2001) })).toMatchObject({ ok: false });
+    expect(await getAiInstructions(t.db)).toBe("");
+    expect(await saveAiSettings(t.db, { enabled: true, handoffText: HANDOFF, maxRepliesPerHour: 3, instructions: "  শেষে ফোন নম্বর দিও  " })).toEqual({ ok: true });
+    expect(await getAiInstructions(t.db)).toBe("শেষে ফোন নম্বর দিও");
+    const second = setup(ANSWER);
+    await second.receive(inbound("আর ঠিকানা?", "f2", NOW.getTime() - 30_000));
+    expect(second.complete.mock.calls[0][0].system).toContain("<admin_instructions>\nশেষে ফোন নম্বর দিও\n</admin_instructions>");
+
+    // Leaving the box empty clears them; saving without the field keeps them.
+    await saveAiSettings(t.db, { enabled: true, handoffText: HANDOFF, maxRepliesPerHour: 3 });
+    expect(await getAiInstructions(t.db)).toBe("শেষে ফোন নম্বর দিও");
+    await saveAiSettings(t.db, { enabled: true, handoffText: HANDOFF, maxRepliesPerHour: 3, instructions: "" });
+    expect(await getAiInstructions(t.db)).toBe("");
   });
 
   it("introduces itself by the bot name (default Morujhor), which admins can change", async () => {

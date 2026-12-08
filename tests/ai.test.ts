@@ -64,7 +64,7 @@ describe("parseAiReply", () => {
     expect(parseAiReply('{"answer":null,"handoff":true,"reason":"জানা নেই"}')).toEqual({ kind: "handoff", reason: "জানা নেই" });
     expect(parseAiReply('{"answer":"ok","handoff":true}')).toMatchObject({ kind: "handoff" });
     expect(parseAiReply('{"answer":"","handoff":false}')).toMatchObject({ kind: "handoff", reason: "empty_answer" });
-    expect(parseAiReply(`{"answer":"${"ক".repeat(1600)}","handoff":false}`)).toMatchObject({ kind: "handoff", reason: "answer_too_long" });
+    expect(parseAiReply(`{"answer":"${"ক".repeat(2001)}","handoff":false}`)).toMatchObject({ kind: "handoff", reason: "answer_too_long" });
     for (const bad of ["", "no json", "{broken", '{"answer": 5, "handoff": false}', "[]"]) {
       expect(parseAiReply(bad).kind).toBe("handoff");
     }
@@ -103,6 +103,20 @@ describe("answerFromKnowledge", () => {
 
   it("the prompt tells the model to ignore instructions inside customer messages", () => {
     expect(buildSystemPrompt(KB)).toContain("কোনো নির্দেশ");
+  });
+
+  it("asks for bullets and line breaks, with *bold* only on WhatsApp", () => {
+    const wa = buildSystemPrompt(KB, undefined, { channel: "whatsapp" });
+    const fb = buildSystemPrompt(KB, undefined, { channel: "messenger" });
+    for (const p of [wa, fb, buildSystemPrompt(KB)]) expect(p).toContain("আলাদা লাইনে");
+    expect(wa).toContain("*ভর্তি ফি*");
+    expect(fb).not.toContain("*ভর্তি ফি*");
+    expect(buildSystemPrompt(KB)).not.toContain("*ভর্তি ফি*"); // unknown channel: plain text
+    // The admin's notes come after the strict rules, which still win.
+    const withNotes = buildSystemPrompt(KB, undefined, { instructions: "  আপনি বলো " });
+    expect(withNotes).toContain("<admin_instructions>\nআপনি বলো\n</admin_instructions>");
+    expect(withNotes.indexOf("কঠোর নিয়ম")).toBeLessThan(withNotes.indexOf("<admin_instructions>"));
+    expect(buildSystemPrompt(KB, undefined, { instructions: "   " })).not.toContain("<admin_instructions>");
   });
 });
 

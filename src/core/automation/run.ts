@@ -4,6 +4,7 @@ import { answerFromKnowledge, type AnswerResult } from "@/core/ai/answer";
 import { getActiveProvider } from "@/core/ai/config";
 import type { AiProvider } from "@/core/ai/providers";
 import { retrieveArticles } from "@/core/ai/retrieve";
+import { getAiInstructions } from "@/core/ai/instructions";
 import { publishInboxEvent } from "@/core/inbox/events";
 import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
@@ -186,7 +187,12 @@ async function runAi(
   const history = recent.reverse().map((r) => ({ direction: r.direction, text: r.text ?? "" }));
   const query = history.filter((h) => h.direction === "inbound").slice(-3).map((h) => h.text).join(" ");
 
-  const result = await answerFromKnowledge(a.provider, { articles: retrieveArticles(query, a.articles), history, botName: await getBotName(db) });
+  const result = await answerFromKnowledge(a.provider, { articles: retrieveArticles(query, a.articles),
+    history,
+    botName: await getBotName(db),
+    channel: row.channel.type,
+    instructions: await getAiInstructions(db),
+  });
 
   if (result.kind === "answer") {
     const sent = await sendReply(db, deps.send, { conversationId, text: result.text, sender: "bot" });

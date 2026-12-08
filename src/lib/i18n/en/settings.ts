@@ -116,6 +116,10 @@ export const settings: Record<string, string> = {
   "বিস্তারিত তথ্য": "Details",
   "শিরোনাম (সর্বোচ্চ ২০০) ও বিষয়বস্তু (সর্বোচ্চ ১০০০০ অক্ষর) দিতে হবে।": "A title (at most 200) and content (at most 10000 characters) are required.",
   "লেখা পাওয়া যায়নি।": "Article not found.",
+  "AI-র নির্দেশনা সর্বোচ্চ ২০০০ অক্ষর।": "The AI instructions can be at most 2000 characters.",
+  "AI-র জন্য অতিরিক্ত নির্দেশনা (ঐচ্ছিক)": "Extra instructions for the AI (optional)",
+  "উত্তরের ধরন ও ভঙ্গি নিয়ে, যেমন: ‘উত্তরের শেষে অফিসের ফোন নম্বর দিও’ বা ‘সবসময় আপনি বলে সম্বোধন করো’। উত্তর সাজানো (লাইন ভাঙা, তালিকা) bot নিজেই করে। এখানে লিখে তথ্য বানানো বা মানুষের হাতে দেওয়ার নিয়ম বদলানো যায় না।":
+    "About the tone and style of answers, for example: ‘End answers with the office phone number’ or ‘Always address customers politely’. The bot lays out answers (line breaks, lists) on its own. Nothing written here can make it invent facts or change when it hands over to a person.",
   "হ্যান্ডঅফ বার্তা (১–১০০০ অক্ষর) ও ঘণ্টায় সর্বোচ্চ উত্তর (১–৬০) ঠিক দিন।": "Enter a valid handoff message (1–1000 characters) and a maximum of replies per hour (1–60).",
   "টেক্সট ১ থেকে ১০০০ অক্ষরের মধ্যে হতে হবে।": "The text must be between 1 and 1000 characters.",
   "নিয়ম পাওয়া যায়নি।": "Rule not found.",

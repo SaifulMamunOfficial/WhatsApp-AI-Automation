@@ -57,6 +57,7 @@ export async function saveAiSettingsAction(_prev: KnowledgeFormState, formData: 
     enabled: formData.get("enabled") === "on",
     handoffText: str(formData, "handoffText"),
     maxRepliesPerHour: Number.isFinite(max) && max > 0 ? Math.floor(max) : undefined,
+    instructions: typeof formData.get("instructions") === "string" ? String(formData.get("instructions")) : undefined,
   });
   done();
   return r.ok ? { ok: "সেভ হয়েছে।", okAt: Date.now() } : { error: r.error };

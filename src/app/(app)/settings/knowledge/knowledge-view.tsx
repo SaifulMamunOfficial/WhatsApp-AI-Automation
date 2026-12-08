@@ -21,6 +21,8 @@ export interface AiSettingsView {
   enabled: boolean;
   handoffText: string;
   maxRepliesPerHour: number;
+  /** The admin's own notes for the AI's tone and layout ("" for none). */
+  instructions: string;
   /** Name of the AI service that will be used, or null when no key is set. */
   provider: string | null;
 }
@@ -74,12 +76,18 @@ function AiSettingsCard({ settings }: { settings: AiSettingsView }) {
         </Alert>
       )}
       {/* key: React resets the form after the action, so remount when the saved values change */}
-      <form key={`${settings.enabled}|${settings.maxRepliesPerHour}|${settings.handoffText}`} action={action} className="space-y-3">
+      <form key={`${settings.enabled}|${settings.maxRepliesPerHour}|${settings.handoffText}|${settings.instructions}`} action={action} className="space-y-3">
         <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
           <input type="checkbox" name="enabled" defaultChecked={settings.enabled} className="size-4" /> {t("AI উত্তর চালু")}
         </label>
         <Field label={t("মানুষের হাতে দেওয়ার সময় গ্রাহককে যা পাঠানো হবে")}>
           <textarea name="handoffText" rows={3} maxLength={1000} defaultValue={settings.handoffText} className={fieldClass} />
+        </Field>
+        <Field
+          label={t("AI-র জন্য অতিরিক্ত নির্দেশনা (ঐচ্ছিক)")}
+          hint={t("উত্তরের ধরন ও ভঙ্গি নিয়ে, যেমন: ‘উত্তরের শেষে অফিসের ফোন নম্বর দিও’ বা ‘সবসময় আপনি বলে সম্বোধন করো’। উত্তর সাজানো (লাইন ভাঙা, তালিকা) bot নিজেই করে। এখানে লিখে তথ্য বানানো বা মানুষের হাতে দেওয়ার নিয়ম বদলানো যায় না।")}
+        >
+          <textarea name="instructions" rows={4} maxLength={2000} defaultValue={settings.instructions} className={fieldClass} />
         </Field>
         <Field label={t("একটা কথোপকথনে ঘণ্টায় সর্বোচ্চ AI উত্তর (এর বেশি হলে মানুষের হাতে)")}>
           <input type="number" name="maxRepliesPerHour" min={1} max={60} defaultValue={settings.maxRepliesPerHour} className={cn(fieldClass, "max-w-32")} />

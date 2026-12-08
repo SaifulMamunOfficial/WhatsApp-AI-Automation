@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { asc, eq, and, isNull } from "drizzle-orm";
 import { requireRole } from "@/core/auth/dal";
 import { getActiveProvider } from "@/core/ai/config";
+import { getAiInstructions } from "@/core/ai/instructions";
 import { aiConfig, DEFAULT_HANDOFF_TEXT } from "@/core/automation/config";
 import { db } from "@/db";
 import { automations, knowledgeBase } from "@/db/schema";
@@ -28,7 +29,7 @@ async function Content() {
   ]);
   const cfg = aiConfig.safeParse(ai?.config ?? {});
   const settings = cfg.success ? cfg.data : { handoffText: DEFAULT_HANDOFF_TEXT, maxRepliesPerHour: 6 };
-  const provider = await getActiveProvider(db);
+  const [provider, instructions] = await Promise.all([getActiveProvider(db), getAiInstructions(db)]);
   const date = new Intl.DateTimeFormat(intl, { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" });
 
   const views: ArticleView[] = articles.map((a) => ({ id: a.id, title: a.title, content: a.content, enabled: a.enabled, updated: date.format(a.updatedAt) }));
@@ -38,7 +39,7 @@ async function Content() {
       <PageHeader title={t("জ্ঞানভান্ডার ও AI")} description={t("AI bot যে তথ্য থেকে গ্রাহকের প্রশ্নের উত্তর দেয় আর তার নিয়ম এখানে ঠিক করুন।")} />
       <KnowledgeView
         articles={views}
-        settings={{ enabled: ai?.enabled ?? false, handoffText: settings.handoffText, maxRepliesPerHour: settings.maxRepliesPerHour, provider: provider ? provider.name : null }}
+        settings={{ enabled: ai?.enabled ?? false, handoffText: settings.handoffText, maxRepliesPerHour: settings.maxRepliesPerHour, instructions, provider: provider ? provider.name : null }}
       />
     </PageShell>
   );
