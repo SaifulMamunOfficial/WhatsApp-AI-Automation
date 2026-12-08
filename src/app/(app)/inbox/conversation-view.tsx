@@ -255,6 +255,12 @@ const WINDOW_TEXT = {
   expired: "উত্তর দেওয়ার সময় (Messenger-এ সর্বোচ্চ ৭ দিন) শেষ।",
 } as const;
 
+/** Shown in place of the reply box while replies are closed (short: the reason, and what you can do). */
+const LOCK_TEXT = {
+  ...WINDOW_TEXT,
+  template_required: "২৪ ঘণ্টা পার হয়ে গেছে, তাই সাধারণ মেসেজ যাবে না। ওপর থেকে অনুমোদিত template পাঠান।",
+} as const;
+
 export async function ConversationView({
   detail,
   users,
@@ -407,10 +413,9 @@ export async function ConversationView({
         padded clear of the home indicator.
       */}
       <div className="shrink-0 border-t border-border bg-surface">
-        {(hiddenNumber || win.mode !== "open") && (
+        {(hiddenNumber || win.mode === "human_agent_only" || (win.mode === "closed" && win.reason === "template_required" && templatePanel)) && (
           <div className="scroll-thin max-h-[40dvh] space-y-3 overflow-y-auto px-3 pt-3 sm:px-4 md:max-h-[50dvh]">
             {hiddenNumber && <RequestNumber conversationId={c.id} canSend={win.mode === "open"} />}
-            {win.mode === "closed" && <Alert tone="warning">{t(WINDOW_TEXT[win.reason])}</Alert>}
             {win.mode === "closed" && win.reason === "template_required" && templatePanel && (
               <TemplatePanel conversationId={c.id} templates={templatePanel.templates} optedIn={templatePanel.optedIn} />
             )}
@@ -428,6 +433,7 @@ export async function ConversationView({
             aiAvailable={aiAvailable}
             aiDisabledReason={aiDisabledReason}
             noteCount={notes.length}
+            lockedText={win.mode === "closed" ? t(LOCK_TEXT[win.reason]) : undefined}
           />
         </div>
       </div>

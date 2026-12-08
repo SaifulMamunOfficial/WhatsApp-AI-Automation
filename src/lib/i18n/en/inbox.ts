@@ -158,4 +158,6 @@ export const inbox: Record<string, string> = {
   "রেকর্ডিংটা পড়া যায়নি। আবার রেকর্ড করুন।": "Couldn’t read the recording. Please record again.",
   "সর্বশেষ মেসেজে যান": "Jump to latest message",
   "নোট যোগ": "Add note",
+  "নোট লিখুন": "Write a note",
+  "২৪ ঘণ্টা পার হয়ে গেছে, তাই সাধারণ মেসেজ যাবে না। ওপর থেকে অনুমোদিত template পাঠান।": "The 24-hour window has passed, so regular messages can’t be sent. Send an approved template from above.",
 };

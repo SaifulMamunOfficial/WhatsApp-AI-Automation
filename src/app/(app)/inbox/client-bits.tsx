@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ImagePlus, Loader2, Mic, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Loader2, Lock, Mic, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { matchQuickReplies, slashQuery, type QuickReply } from "@/core/inbox/quick-reply-match";
@@ -195,6 +195,7 @@ export function ReplyForm({
   aiAvailable = true,
   aiDisabledReason,
   noteCount = 0,
+  lockedText,
 }: {
   conversationId: string;
   disabled: boolean;
@@ -202,6 +203,8 @@ export function ReplyForm({
   aiAvailable?: boolean;
   aiDisabledReason?: "no_provider" | "no_knowledge";
   noteCount?: number;
+  /** Why replies are closed (shown in place of the box, with a way to write a note instead). */
+  lockedText?: string;
 }) {
   const { t, num } = useI18n();
   const [mode, setMode] = useState<"reply" | "note">("reply");
@@ -375,7 +378,7 @@ export function ReplyForm({
           </>,
         )}
         <span className="ml-auto hidden truncate pl-2 text-[11px] text-muted lg:block">
-          {note ? t("নোট শুধু টিম দেখবে, গ্রাহক নয়।") : quickReplies.length > 0 ? t("Enter পাঠায় · Shift+Enter নতুন লাইন · / দ্রুত উত্তর") : t("Enter পাঠায় · Shift+Enter নতুন লাইন")}
+          {note ? t("নোট শুধু টিম দেখবে, গ্রাহক নয়।") : locked ? "" : quickReplies.length > 0 ? t("Enter পাঠায় · Shift+Enter নতুন লাইন · / দ্রুত উত্তর") : t("Enter পাঠায় · Shift+Enter নতুন লাইন")}
         </span>
       </div>
 
@@ -399,6 +402,25 @@ export function ReplyForm({
         </div>
       )}
 
+      {locked && lockedText ? (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-warning/30 bg-warning-soft px-3 py-2.5 sm:flex-nowrap sm:px-4">
+          <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/15 text-warning">
+            <Lock className="size-[18px]" />
+          </span>
+          <p className="min-w-0 flex-1 basis-[calc(100%-3rem)] text-sm leading-snug text-fg sm:basis-auto">{lockedText}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("note");
+              requestAnimationFrame(() => areaRef.current?.focus());
+            }}
+            className="ml-auto inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-warning/40 bg-surface px-4 text-sm font-semibold text-fg transition-colors hover:bg-surface-2"
+          >
+            <StickyNote aria-hidden className="size-4 text-warning" />
+            {t("নোট লিখুন")}
+          </button>
+        </div>
+      ) : (
       <div className="flex items-end gap-1.5 sm:gap-2">
         {/* key: choosing again after a send starts from an empty file box */}
         <input
@@ -527,6 +549,7 @@ export function ReplyForm({
           </button>
         )}
       </div>
+      )}
 
       {aiError && (
         <div role="alert" className="mt-1.5 flex items-center justify-between rounded-lg bg-danger-soft px-3 py-1.5 text-xs text-danger">
