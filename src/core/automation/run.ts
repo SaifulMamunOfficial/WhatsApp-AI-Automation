@@ -167,6 +167,9 @@ async function runAi(
   const handoff = async (outcome: AiOutcome): Promise<RunResult> => {
     // A person must take over: flag it, silence the bot here, and tell the customer.
     await markNeedsHuman(db, conversationId, { pauseBot: true });
+    // The customer is told once per wait for a person: if the bot already said it and no person has
+    // written since, saying it again (however the bot came back) only annoys them.
+    if (await handoffAlreadySent(db, conversationId, decision.handoffText)) return { decision, ai: outcome };
     const sent = await sendReply(db, deps.send, { conversationId, text: decision.handoffText, sender: "bot" });
     return { decision, sent, ai: outcome };
   };
@@ -208,6 +211,24 @@ async function runAi(
   if (fallback.action !== "reply") return { decision: fallback, ai: result };
   const sent = await sendReply(db, deps.send, { conversationId, text: fallback.text, sender: "bot" });
   return { decision: fallback, sent, ai: result };
+}
+
+/** Has the bot sent this handoff message after the last message a person (not the bot) sent here? */
+async function handoffAlreadySent(db: Db, conversationId: string, handoffText: string): Promise<boolean> {
+  const m = schema.messages;
+  const [lastHandoff] = await db
+    .select({ at: m.sentAt })
+    .from(m)
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, true), eq(m.body, handoffText), ne(m.status, "failed")))
+    .orderBy(desc(m.sentAt))
+    .limit(1);
+  if (!lastHandoff) return false;
+  const [lastPerson] = await db
+    .select({ at: m.sentAt })
+    .from(m)
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, false), ne(m.type, "reaction"), gt(m.sentAt, lastHandoff.at)))
+    .limit(1);
+  return !lastPerson;
 }
 
 async function markNeedsHuman(db: Db, conversationId: string, opts: { pauseBot: boolean }) {

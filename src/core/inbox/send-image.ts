@@ -278,7 +278,7 @@ async function sendMedia(
   let messageId = pending.id;
   if (existing) {
     await db.delete(schema.messages).where(eq(schema.messages.id, pending.id)); // its media row goes with it (cascade)
-    await db.update(schema.messages).set({ sentByUserId: human?.userId ?? null, sentByBot: !human, status: "sent" }).where(eq(schema.messages.id, existing.id));
+    await db.update(schema.messages).set({ source: "api", sentByUserId: human?.userId ?? null, sentByBot: !human, status: "sent" }).where(eq(schema.messages.id, existing.id));
     messageId = existing.id;
   } else {
     await db.update(schema.messages).set({ externalId, status: "sent" }).where(eq(schema.messages.id, pending.id));

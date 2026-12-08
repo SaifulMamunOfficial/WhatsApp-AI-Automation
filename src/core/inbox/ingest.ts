@@ -1,4 +1,4 @@
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import type { IdentityChange, NormalizedMessage, StatusUpdate, WebhookEvents } from "@/channels/types";
@@ -372,6 +372,30 @@ async function ensureConversation(
   return conv.id;
 }
 
+const IN_FLIGHT_MS = 2 * 60 * 1000;
+
+/** Is a message we sent through the API, with this echo's text, still waiting for its id here? */
+async function ownMessageInFlight(tx: Tx, conversationId: string, m: NormalizedMessage): Promise<boolean> {
+  const msg = schema.messages;
+  const since = new Date(m.timestamp.getTime() - IN_FLIGHT_MS);
+  const [row] = await tx
+    .select({ id: msg.id })
+    .from(msg)
+    .where(
+      and(
+        eq(msg.conversationId, conversationId),
+        eq(msg.direction, "outbound"),
+        eq(msg.source, "api"),
+        eq(msg.status, "pending"),
+        isNull(msg.externalId),
+        gte(msg.sentAt, since),
+        m.text ? eq(msg.body, m.text) : ne(msg.type, "text"),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
 async function touchConversation(tx: Tx, conversationId: string, m: NormalizedMessage) {
   const iso = m.timestamp.toISOString();
   const preview = previewOf(m);
@@ -395,7 +419,9 @@ async function touchConversation(tx: Tx, conversationId: string, m: NormalizedMe
       .where(eq(c.id, conversationId));
   } else {
     // A human replied from the phone / page inbox: the bot must stay silent here.
-    const humanReply = m.source === "phone_app" || m.source === "page_inbox";
+    // Unless it is the echo of our own message still being sent: the provider can echo it back
+    // before we record its id, and then it must not count as a person stepping in.
+    const humanReply = (m.source === "phone_app" || m.source === "page_inbox") && !(await ownMessageInFlight(tx, conversationId, m));
     await tx
       .update(c)
       .set({

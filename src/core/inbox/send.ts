@@ -109,7 +109,7 @@ export async function sendReply(db: Db, deps: SendDeps, input: SendReplyInput): 
     await db.delete(schema.messages).where(eq(schema.messages.id, pending.id));
     await db
       .update(schema.messages)
-      .set({ sentByUserId, sentByBot: input.sender === "bot", body: text, status: "sent" })
+      .set({ source: "api", sentByUserId, sentByBot: input.sender === "bot", body: text, status: "sent" })
       .where(eq(schema.messages.id, existing.id));
     messageId = existing.id;
   } else {

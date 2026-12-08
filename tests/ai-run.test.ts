@@ -155,6 +155,57 @@ describe("AI bot", () => {
     expect(send).not.toHaveBeenCalled(); // bot stays silent until a person acts
   });
 
+  it("sends the handoff message once until a person writes, even if the bot comes back meanwhile", async () => {
+    const { send, complete, receive } = setup('{"answer":null,"handoff":true,"reason":"জানি না"}');
+    await receive(inbound("হোস্টেল আছে?", "h1", NOW.getTime() - 90_000));
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // Something lifted the pause (an admin pressed "resume bot", or a stray echo): the AI runs again,
+    // still cannot answer, but the customer is not told the same thing twice.
+    await t.db.update(schema.conversations).set({ botPaused: false, needsHuman: false });
+    await receive(inbound("কেউ আছেন?", "h2", NOW.getTime() - 60_000));
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: true });
+
+    // A person answered; a later question the AI cannot answer gets the handoff message again.
+    const [u] = await t.db.insert(schema.users).values({ email: "p@x.com", name: "P", passwordHash: "x", role: "agent" }).returning({ id: schema.users.id });
+    const human = await sendReply(t.db, { adapterFor: () => ({ sendText: async () => ({ externalId: "hum1" }) }), now: () => new Date(NOW.getTime() + 1_000) }, { conversationId: (await conv()).id, text: "দেখছি", sender: "human", userId: u.id });
+    expect(human.ok).toBe(true);
+    await t.db.update(schema.conversations).set({ botPaused: false });
+    const later = setup('{"answer":null,"handoff":true}');
+    const at = new Date(NOW.getTime() + 10_000);
+    later.deps.now = () => at;
+    later.deps.send.now = () => at;
+    await later.receive(inbound("আর বাস সার্ভিস?", "h3", NOW.getTime() + 5_000));
+    expect(later.send).toHaveBeenCalledTimes(1);
+    expect(later.send.mock.calls[0][0].text).toBe(HANDOFF);
+  });
+
+  it("an early WhatsApp echo of the bot's own handoff does not count as a person replying", async () => {
+    const { complete, receive, deps } = setup('{"answer":null,"handoff":true}');
+    // Meta echoes the message back before the send call returns its id.
+    deps.send.adapterFor = () => ({
+      sendText: async (p: { text: string }) => {
+        await ingestEvents(t.db, { statuses: [], messages: [{ ...inbound(p.text, "echo-wamid"), direction: "outbound", source: "phone_app", contactName: undefined, timestamp: NOW }] });
+        return { externalId: "echo-wamid" };
+      },
+    });
+    await receive(inbound("হোস্টেল আছে?", "e1"));
+    expect(await conv()).toMatchObject({ needsHuman: true, botPaused: true });
+    const rows = await t.db.select().from(schema.messages).where(eq(schema.messages.direction, "outbound"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ externalId: "echo-wamid", source: "api", sentByBot: true, body: HANDOFF });
+
+    // The customer writes again: still waiting for a person, so the bot stays silent.
+    await receive(inbound("কেউ আছেন?", "e2", NOW.getTime() - 30_000));
+    expect(complete).toHaveBeenCalledTimes(1);
+
+    // A real reply typed on the phone still pauses the bot and clears the flag.
+    await ingestEvents(t.db, { statuses: [], messages: [{ ...inbound("আসছি", "phone1"), direction: "outbound", source: "phone_app", contactName: undefined, timestamp: NOW }] });
+    expect(await conv()).toMatchObject({ needsHuman: false, botPaused: true });
+  });
+
   it("alerts open tabs once when a conversation first needs a person", async () => {
     const events: InboxEvent[] = [];
     const stop = subscribeInbox((e) => events.push(e));
