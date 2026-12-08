@@ -99,6 +99,33 @@ export async function sendWhatsAppContactRequest(
 }
 
 /**
+ * Reacts to a message with an emoji (an empty emoji takes the reaction away). Like any free-form
+ * message, only inside the 24h window. NOT yet verified against the live Cloud API.
+ */
+export async function sendWhatsAppReaction(
+  input: { channelExternalId: string; accessToken: string; to: string; messageId: string; emoji: string },
+  opts: WhatsAppSenderOptions = {},
+): Promise<SendResult> {
+  const version = opts.graphVersion ?? process.env.META_GRAPH_VERSION ?? "v23.0";
+  const res = await (opts.fetchImpl ?? fetch)(`https://graph.facebook.com/${version}/${encodeURIComponent(input.channelExternalId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      ...recipientFields(input.to),
+      type: "reaction",
+      reaction: { message_id: input.messageId, emoji: input.emoji },
+    }),
+  });
+  const body = ((await res.json().catch(() => undefined)) ?? {}) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } };
+  if (!res.ok) throw new WhatsAppSendError(body.error?.message ?? `WhatsApp send failed with HTTP ${res.status}`, res.status, body.error?.code);
+  const id = body.messages?.[0]?.id;
+  if (!id) throw new WhatsAppSendError("WhatsApp response had no message id", res.status);
+  return { externalId: id };
+}
+
+/**
  * Sends a text with up to 3 quick-reply buttons (interactive "button"). A tap comes back as an
  * inbound interactive message whose button_reply.id is the button id. Free-form: 24h window only.
  */

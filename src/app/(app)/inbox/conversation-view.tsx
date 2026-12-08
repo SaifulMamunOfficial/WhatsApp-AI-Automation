@@ -15,6 +15,7 @@ import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
 import type { QuickReply } from "@/core/inbox/quick-reply-match";
 import { ChatScroller, ReplyForm } from "./client-bits";
+import { Reactable } from "./message-react";
 import { NewOrderButton } from "./new-order-button";
 import { AssignSelect, HeaderBar } from "./header-controls";
 import type { OrderStatus } from "@/core/orders/rules";
@@ -151,6 +152,7 @@ function Bubble({
   first,
   reactions,
   quoted,
+  reactIn,
 }: {
   m: Message;
   t: TFn;
@@ -159,8 +161,12 @@ function Bubble({
   first: boolean;
   reactions?: Reactions;
   quoted?: Message | null;
+  /** The conversation id when staff may react to this message (WhatsApp, reply window open). */
+  reactIn?: string;
 }) {
   const out = m.direction === "outbound";
+  const canReact = !!reactIn && !!m.externalId && m.status !== "pending" && m.status !== "failed";
+  const width = "max-w-[85%] sm:max-w-[70%] lg:max-w-[62%]";
   const label = first ? senderLabel(m, t) : null;
   // The type chip only when there is no file to show (history, unsupported, or a type we do not fetch).
   const media = m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
@@ -183,58 +189,70 @@ function Bubble({
 
   return (
     <div id={m.externalId ? `m-${m.externalId}` : undefined} className={cn("flex scroll-mt-16", out ? "justify-end" : "justify-start", first ? "mt-2.5" : "mt-0.5", emojis.length > 0 && "mb-3.5")}>
-      <div
-        className={cn(
-          "relative max-w-[85%] rounded-lg px-2.5 pb-1.5 pt-1.5 text-[15px] leading-normal shadow-[0_1px_0.5px_rgb(0_0_0/0.13)] sm:max-w-[70%] lg:max-w-[62%]",
-          out ? "bg-bubble-out text-bubble-out-fg" : "bg-surface text-fg",
-          first && (out ? "rounded-tr-none" : "rounded-tl-none"),
-          m.status === "failed" && "ring-1 ring-danger",
-        )}
-      >
-        {first && <Tail out={out} />}
-        {label && <div className={cn("mb-0.5 text-xs font-semibold", out ? "text-bubble-out-muted" : "text-muted")}>{label}</div>}
-
-        {quoted !== undefined && (
-          <a
-            href={quoted?.externalId ? `#m-${quoted.externalId}` : undefined}
-            className={cn("mb-1 block rounded-md border-l-4 px-2 py-1 text-[13px]", out ? "border-bubble-out-muted/60 bg-black/5" : "border-brand/70 bg-surface-2")}
-          >
-            <span className="block text-xs font-semibold text-brand">{quoted ? (quoted.direction === "inbound" ? t("গ্রাহক") : t("আমরা")) : t("পুরনো মেসেজ")}</span>
-            <span className="line-clamp-2 break-words opacity-80">
-              {quoted ? (quoted.body ?? t(TYPE_LABEL[quoted.type] ?? quoted.type)) : t("যে মেসেজের উত্তর, সেটা এখানে লোড হয়নি।")}
-            </span>
-          </a>
-        )}
-
-        {media && <div className="mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs">{media}</div>}
-        <Attachment m={m} t={t} num={num} />
-
-        {m.body ? (
-          // The time sits in the last line's corner, WhatsApp style: an invisible spacer reserves its room.
-          <p className="whitespace-pre-wrap break-words">
-            {m.body}
-            <span aria-hidden className={cn("inline-block", out ? "w-[4.25rem]" : "w-12")} />
-          </p>
-        ) : null}
-        <div className={cn(m.body ? "absolute bottom-1.5 right-2.5" : "flex justify-end")}>{meta}</div>
-        {m.status === "failed" && m.error && <div className="mt-1 text-xs font-medium text-danger">⚠ {t(m.error)}</div>}
-
-        {emojis.length > 0 && (
-          <span
-            role="img"
-            aria-label={t("রিঅ্যাকশন") + ": " + reactionTitle}
-            title={reactionTitle}
+      {(() => {
+        const bubble = (
+          <div
             className={cn(
-              "absolute -bottom-4 inline-flex h-6 items-center gap-0.5 rounded-full border border-border bg-surface px-1.5 text-sm leading-none shadow-card",
-              out ? "right-2" : "left-2",
+              "relative rounded-lg px-2.5 pb-1.5 pt-1.5 text-[15px] leading-normal shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]",
+              canReact ? "max-w-full" : width,
+              out ? "bg-bubble-out text-bubble-out-fg" : "bg-surface text-fg",
+              first && (out ? "rounded-tr-none" : "rounded-tl-none"),
+              m.status === "failed" && "ring-1 ring-danger",
             )}
           >
-            {emojis.map((e, i) => (
-              <span key={i}>{e}</span>
-            ))}
-          </span>
-        )}
-      </div>
+            {first && <Tail out={out} />}
+            {label && <div className={cn("mb-0.5 text-xs font-semibold", out ? "text-bubble-out-muted" : "text-muted")}>{label}</div>}
+
+            {quoted !== undefined && (
+              <a
+                href={quoted?.externalId ? `#m-${quoted.externalId}` : undefined}
+                className={cn("mb-1 block rounded-md border-l-4 px-2 py-1 text-[13px]", out ? "border-bubble-out-muted/60 bg-black/5" : "border-brand/70 bg-surface-2")}
+              >
+                <span className="block text-xs font-semibold text-brand">{quoted ? (quoted.direction === "inbound" ? t("গ্রাহক") : t("আমরা")) : t("পুরনো মেসেজ")}</span>
+                <span className="line-clamp-2 break-words opacity-80">
+                  {quoted ? (quoted.body ?? t(TYPE_LABEL[quoted.type] ?? quoted.type)) : t("যে মেসেজের উত্তর, সেটা এখানে লোড হয়নি।")}
+                </span>
+              </a>
+            )}
+
+            {media && <div className="mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs">{media}</div>}
+            <Attachment m={m} t={t} num={num} />
+
+            {m.body ? (
+              // The time sits in the last line's corner, WhatsApp style: an invisible spacer reserves its room.
+              <p className="whitespace-pre-wrap break-words">
+                {m.body}
+                <span aria-hidden className={cn("inline-block", out ? "w-[4.25rem]" : "w-12")} />
+              </p>
+            ) : null}
+            <div className={cn(m.body ? "absolute bottom-1.5 right-2.5" : "flex justify-end")}>{meta}</div>
+            {m.status === "failed" && m.error && <div className="mt-1 text-xs font-medium text-danger">⚠ {t(m.error)}</div>}
+
+            {emojis.length > 0 && (
+              <span
+                role="img"
+                aria-label={t("রিঅ্যাকশন") + ": " + reactionTitle}
+                title={reactionTitle}
+                className={cn(
+                  "absolute -bottom-4 inline-flex h-6 items-center gap-0.5 rounded-full border border-border bg-surface px-1.5 text-sm leading-none shadow-card",
+                  out ? "right-2" : "left-2",
+                )}
+              >
+                {emojis.map((e, i) => (
+                  <span key={i}>{e}</span>
+                ))}
+              </span>
+            )}
+          </div>
+        );
+        return canReact ? (
+          <Reactable conversationId={reactIn!} messageId={m.id} mine={reactions?.outbound ?? ""} out={out} className={width}>
+            {bubble}
+          </Reactable>
+        ) : (
+          bubble
+        );
+      })()}
     </div>
   );
 }
@@ -297,6 +315,8 @@ export async function ConversationView({
   const hiddenNumber = c.channelType === "whatsapp" && isBsuid(c.identityExternalId);
   // Stickers can only be sent on WhatsApp (and only inside the reply window).
   const stickers = c.channelType === "whatsapp" && win.mode === "open" ? await recentStickers(db) : undefined;
+  // Reacting to a message is a WhatsApp message too: same channel and window rules.
+  const canReact = c.channelType === "whatsapp" && win.mode === "open";
   const { items, reactions, byExternalId } = buildTimeline(messages, notes);
   const lastMessage = messages.at(-1);
 
@@ -403,6 +423,7 @@ export async function ConversationView({
                 first={first}
                 reactions={m.externalId ? reactions.get(m.externalId) : undefined}
                 quoted={m.quotedId ? (byExternalId.get(m.quotedId) ?? null) : undefined}
+                reactIn={canReact ? c.id : undefined}
               />
             </div>
           );

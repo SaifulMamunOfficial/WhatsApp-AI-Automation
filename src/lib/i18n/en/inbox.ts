@@ -178,4 +178,13 @@ export const inbox: Record<string, string> = {
   "স্টিকার ৫০০ KB-এর বেশি হতে পারবে না।": "A sticker can’t be larger than 500 KB.",
   "স্টিকারটা পাওয়া যায়নি।": "Sticker not found.",
   "হাত": "Hands",
+  // Reacting to messages
+  "আরও ইমোজি": "More emoji",
+  "এই মেসেজে রিঅ্যাকশন দেওয়া যায় না।": "You can’t react to this message.",
+  "রিঅ্যাকশন দিন": "React",
+  "রিঅ্যাকশন দেওয়া যায়নি।": "Couldn’t send the reaction.",
+  "রিঅ্যাকশন শুধু WhatsApp-এ দেওয়া যায়।": "Reactions can only be sent on WhatsApp.",
+  "রিঅ্যাকশন সরান": "Remove reaction",
+  "শুধু একটি ইমোজি দিয়ে রিঅ্যাকশন দেওয়া যায়।": "A reaction must be a single emoji.",
+  "২৪ ঘণ্টা পার হয়ে গেছে। WhatsApp-এ এখন রিঅ্যাকশন দেওয়া যায় না।": "The 24-hour window has passed. Reactions can’t be sent on WhatsApp now.",
 };

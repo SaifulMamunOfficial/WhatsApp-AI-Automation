@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { addNote, assignConversation, markRead, resumeBot, setConversationStatus, type MutationResult } from "./mutations";
 import { sendReply } from "./send";
 import { sendImageReply, sendStickerReply, sendVoiceReply } from "./send-image";
+import { reactToMessage } from "./react";
 import { sendTemplateToConversation } from "./send-template";
 import { requestPhoneNumber } from "./request-number";
 import { transferConversation } from "./transfer";
@@ -120,6 +121,18 @@ export async function stickerAction(formData: FormData): Promise<FormState> {
   if (!media && !upload) return { error: "ভুল অনুরোধ।" };
   const sent = await sendStickerReply(db, { adapterFor: getAdapter }, { conversationId: id.data, userId: user.id, mediaId: media?.data, file: upload });
   if (!sent.ok) return { error: sent.error };
+  revalidatePath("/inbox");
+  return done();
+}
+
+/** Reacts to a message with an emoji ("" removes our reaction). WhatsApp only. */
+export async function reactAction(conversationId: string, messageId: string, emoji: string): Promise<FormState> {
+  const user = await requireUser();
+  const c = idSchema.safeParse(conversationId);
+  const m = idSchema.safeParse(messageId);
+  if (!c.success || !m.success || typeof emoji !== "string") return { error: "ভুল অনুরোধ।" };
+  const r = await reactToMessage(db, {}, { conversationId: c.data, messageId: m.data, userId: user.id, emoji });
+  if (!r.ok) return { error: r.error };
   revalidatePath("/inbox");
   return done();
 }
