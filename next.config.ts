@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   // Actions (pictures up to 5 MB, keyword videos up to 16 MB).
   experimental: { serverActions: { bodySizeLimit: "17mb" } },
   partialPrefetching: true,
+  // A private staff panel: keep every URL (pages, files, API) out of search engines. Crawlers must
+  // still be allowed to fetch pages (robots.txt) to see this and drop already-indexed ones.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Saimum CRM", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
+  // A private staff panel: never in search results (the X-Robots-Tag header in next.config says the same).
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false, noimageindex: true } },
 };
 
 export const viewport: Viewport = {

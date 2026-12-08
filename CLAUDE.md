@@ -49,6 +49,7 @@
 - `src/proxy.ts` (Next 16-এ middleware-এর নতুন নাম) শুধু cookie আছে কি না দেখে; আসল যাচাই `requireUser()` / `requireRole()` (`src/core/auth/dal.ts`)। প্রতিটা Server Action ও API route-এ নিজে role চেক করবে।
 - `cacheComponents` চালু: session পড়া কম্পোনেন্ট অবশ্যই `<Suspense>`-এর ভেতরে।
 - `/api/webhooks/*` proxy-র বাইরে (সই দিয়ে যাচাই হবে)।
+- **সার্চ ইঞ্জিন থেকে লুকানো (২০২৬-১২-০৮)**: `next.config.ts`-এর `headers()` সব URL-এ `X-Robots-Tag: noindex, nofollow, …` দেয়, আর root layout-এর `metadata.robots` noindex। robots.txt-এ crawl **বন্ধ করবে না**: বন্ধ করলে Google noindex দেখতে পায় না, পুরনো ফল থেকে যায়। robots.txt এখন Cloudflare-এর managed ফাইল, অ্যাপের নয়।
 - লগইনে ব্যর্থ চেষ্টার সীমা (ইমেইল+IP প্রতি ১৫ মিনিটে ৫ বার), in-memory; একাধিক instance চালালে DB-তে সরাতে হবে।
 
 ## আর্কিটেকচার — চ্যানেল-নিরপেক্ষ
