@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ImagePlus, Loader2, Mic, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Loader2, Mic, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { matchQuickReplies, slashQuery, type QuickReply } from "@/core/inbox/quick-reply-match";
@@ -315,7 +315,7 @@ export function ReplyForm({
             )}
           </div>
           <button type="button" onClick={voice.send} disabled={voice.busy} aria-label={t("ভয়েস মেসেজ পাঠান")} title={t("ভয়েস মেসেজ পাঠান")} className={primaryRound}>
-            <SendHorizontal aria-hidden className="size-5" />
+            <SendHorizontal aria-hidden fill="currentColor" className="size-5 translate-x-px" />
           </button>
         </div>
       </div>
@@ -418,16 +418,12 @@ export function ReplyForm({
             setPicture({ name: f.name, problem });
           }}
         />
-        {!note && (
-          <button type="button" disabled={locked || pending} onClick={() => fileRef.current?.click()} aria-label={t("ছবি জুড়ুন")} title={t("ছবি জুড়ুন")} className={ghostRound}>
-            <ImagePlus aria-hidden className="size-[22px]" />
-          </button>
-        )}
-
+        {/* WhatsApp's layout: one pill holding the text and its tools, then one round button that is
+            the mic while the box is empty and Send as soon as something is typed or attached. */}
         <div
           className={cn(
-            "flex min-h-11 min-w-0 flex-1 items-end rounded-[22px] border pl-4 pr-1 transition-colors focus-within:ring-4",
-            note ? "border-warning/40 bg-warning-soft focus-within:ring-warning/15" : "border-border-strong bg-surface focus-within:border-brand focus-within:ring-brand/15",
+            "flex min-h-12 min-w-0 flex-1 items-end rounded-3xl border pl-4 pr-1 shadow-card transition-colors focus-within:ring-4",
+            note ? "border-warning/40 bg-warning-soft focus-within:ring-warning/15" : "border-border bg-surface focus-within:border-brand/60 focus-within:ring-brand/10",
             locked && "opacity-60",
           )}
         >
@@ -497,16 +493,21 @@ export function ReplyForm({
                     : t("AI প্রোভাইডার না থাকায় খসড়া নিষ্ক্রিয়")
                   : t("AI দিয়ে উত্তরের খসড়া লিখুন (সরাসরি পাঠানো হবে না)")
               }
-              className="mb-[3px] inline-flex size-9 shrink-0 items-center justify-center rounded-full text-brand transition-colors hover:bg-brand-soft disabled:text-muted disabled:opacity-40"
+              className="mb-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-brand transition-colors hover:bg-brand-soft disabled:text-muted disabled:opacity-40"
             >
               {aiBusy ? <Loader2 aria-hidden className="size-[18px] animate-spin" /> : <Sparkles aria-hidden className="size-[18px]" />}
+            </button>
+          )}
+          {!note && (
+            <button type="button" disabled={locked || pending} onClick={() => fileRef.current?.click()} aria-label={t("ছবি জুড়ুন")} title={t("ছবি জুড়ুন")} className="mb-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40">
+              <Paperclip aria-hidden className="size-5 -rotate-45" />
             </button>
           )}
         </div>
 
         {showMic ? (
-          <button type="button" onClick={voice.start} disabled={locked} aria-label={t("ভয়েস মেসেজ রেকর্ড করুন")} title={t("ভয়েস মেসেজ রেকর্ড করুন")} className={primaryRound}>
-            <Mic aria-hidden className="size-5" />
+          <button type="button" onClick={voice.start} disabled={locked} aria-label={t("ভয়েস মেসেজ রেকর্ড করুন")} title={t("ভয়েস মেসেজ রেকর্ড করুন")} className={cn(primaryRound, "size-12")}>
+            <Mic aria-hidden className="size-[22px]" />
           </button>
         ) : (
           <button
@@ -514,9 +515,15 @@ export function ReplyForm({
             disabled={locked || pending || empty || !!picture?.problem}
             aria-label={note ? t("নোট যোগ করুন") : t("পাঠান")}
             title={note ? t("নোট যোগ করুন") : t("পাঠান")}
-            className={note ? cn(roundBtn, "bg-warning text-white hover:brightness-110 dark:text-[#111b21]") : primaryRound}
+            className={note ? cn(roundBtn, "size-12 bg-warning text-white hover:brightness-110 dark:text-[#111b21]") : cn(primaryRound, "size-12")}
           >
-            {pending ? <Loader2 aria-hidden className="size-5 animate-spin" /> : note ? <StickyNote aria-hidden className="size-5" /> : <SendHorizontal aria-hidden className="size-5" />}
+            {pending ? (
+              <Loader2 aria-hidden className="size-5 animate-spin" />
+            ) : note ? (
+              <StickyNote aria-hidden className="size-[22px]" />
+            ) : (
+              <SendHorizontal aria-hidden fill="currentColor" className="size-[22px] translate-x-px" />
+            )}
           </button>
         )}
       </div>

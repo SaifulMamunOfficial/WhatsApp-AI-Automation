@@ -157,4 +157,5 @@ export const inbox: Record<string, string> = {
   "রেকর্ডিং বাতিল করুন": "Cancel recording",
   "রেকর্ডিংটা পড়া যায়নি। আবার রেকর্ড করুন।": "Couldn’t read the recording. Please record again.",
   "সর্বশেষ মেসেজে যান": "Jump to latest message",
+  "নোট যোগ": "Add note",
 };
