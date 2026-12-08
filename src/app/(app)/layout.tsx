@@ -76,8 +76,11 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
 
   return (
     <I18nProvider locale={locale}>
-    {/* Side insets: viewport-fit=cover lets the page run under a landscape notch. */}
-    <div className="flex h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    {/* Side insets: viewport-fit=cover lets the page run under a landscape notch.
+        Pinned to the screen (fixed, not h-dvh): the document itself never scrolls, so a phone
+        browser cannot slide the whole shell (and the bottom tab bar) away when a list reaches its
+        end and the scroll chains to the page or the browser toolbar collapses. */}
+    <div className="fixed inset-0 flex pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <Sidebar initialCollapsed={collapsed} brand={<Brand />} brandMini={<LogoMark />}>
         <AppNav role={user.role} inboxUnread={n} ordersOpen={ordersOpen} />
       </Sidebar>
@@ -118,7 +121,7 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <MobileBar brand={<Brand />} nav={<AppNav role={user.role} inboxUnread={n} ordersOpen={ordersOpen} />} footer={userCard} />
-        <div className="scroll-thin page-glow min-h-0 flex-1 overflow-y-auto">{children}</div>
+        <div className="scroll-thin page-glow min-h-0 flex-1 overflow-y-auto overscroll-y-contain">{children}</div>
         <MobileTabBar inboxUnread={n} ordersOpen={ordersOpen} />
       </div>
     </div>
