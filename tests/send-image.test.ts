@@ -5,7 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { encryptSecret } from "@/lib/crypto";
-import { MAX_CAPTION, MAX_IMAGE_BYTES, sendImageReply, validateImage, type ImageFile } from "@/core/inbox/send-image";
+import { MAX_CAPTION, MAX_IMAGE_BYTES, MAX_STICKER_BYTES, sendImageReply, sendStickerReply, validateImage, type ImageFile } from "@/core/inbox/send-image";
+import { recentStickers } from "@/core/inbox/queries";
 import { readMedia } from "@/core/media/storage";
 import { sendWhatsAppImage } from "@/channels/whatsapp/sender";
 import { sendMessengerImage } from "@/channels/messenger/sender";
@@ -221,5 +222,57 @@ describe("Messenger caption", () => {
     expect(r2).toMatchObject({ ok: true, captionAsText: null });
     const r3 = await sendImageReply(t.db, deps(mk()), { conversationId: fb, userId: user, file: file() });
     expect(r3).toMatchObject({ ok: true, captionAsText: null });
+  });
+});
+
+describe("stickers", () => {
+  // A minimal RIFF/WEBP header: enough for the content check (Meta checks the real picture).
+  const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 20, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20, 1, 2, 3, 4]);
+
+  it("sends a new WebP as a WhatsApp sticker message, without caption, and remembers it", async () => {
+    const send = okSend();
+    const r = await sendStickerReply(t.db, deps(send), { conversationId: wa, userId: user, file: { bytes: WEBP, mimeType: "image/webp", fileName: "s.webp" } });
+    expect(r.ok).toBe(true);
+    expect(send.mock.calls[0][0]).toMatchObject({ mimeType: "image/webp", caption: undefined });
+    const [msg] = await t.db.select().from(schema.messages).where(eq(schema.messages.conversationId, wa));
+    expect(msg).toMatchObject({ type: "sticker", status: "sent", body: null });
+    const [conv] = await t.db.select().from(schema.conversations).where(eq(schema.conversations.id, wa));
+    expect(conv.lastMessagePreview).toBe("[sticker]");
+  });
+
+  it("re-sends a stored sticker by its media id, reusing the same file", async () => {
+    const first = await sendStickerReply(t.db, deps(okSend()), { conversationId: wa, userId: user, file: { bytes: WEBP, mimeType: "image/webp", fileName: "s.webp" } });
+    expect(first.ok).toBe(true);
+    const [media] = await t.db.select().from(schema.messageMedia);
+    const list = await recentStickers(t.db);
+    expect(list).toEqual([{ mediaId: media.id }]);
+    const send = okSend();
+    const again = await sendStickerReply(t.db, deps(send), { conversationId: wa, userId: user, mediaId: media.id });
+    expect(again.ok).toBe(true);
+    const keys = (await t.db.select().from(schema.messageMedia)).map((m) => m.storageKey);
+    expect(new Set(keys).size).toBe(1);
+    await expect(recentStickers(t.db)).resolves.toHaveLength(1); // same sticker counted once
+  });
+
+  it("refuses Messenger, non-WebP files, oversized stickers and unknown media", async () => {
+    const send = okSend();
+    const webp = { bytes: WEBP, mimeType: "image/webp", fileName: "s.webp" };
+    expect(await sendStickerReply(t.db, deps(send), { conversationId: fb, userId: user, file: webp })).toMatchObject({ ok: false });
+    expect(await sendStickerReply(t.db, deps(send), { conversationId: wa, userId: user, file: file() })).toMatchObject({ ok: false });
+    const big = new Uint8Array(MAX_STICKER_BYTES + 1);
+    big.set(WEBP);
+    expect(await sendStickerReply(t.db, deps(send), { conversationId: wa, userId: user, file: { ...webp, bytes: big } })).toMatchObject({ ok: false });
+    expect(await sendStickerReply(t.db, deps(send), { conversationId: wa, userId: user, mediaId: "00000000-0000-4000-8000-000000000000" })).toMatchObject({ ok: false });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("the WhatsApp sender sends WebP as a sticker message", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init! });
+      return String(url).endsWith("/media") ? json({ id: "MEDIA7" }) : json({ messages: [{ id: "wamid.STK" }] });
+    });
+    await sendWhatsAppImage({ ...baseInput, mimeType: "image/webp", fileName: "s.webp" }, { fetchImpl: fetchImpl as unknown as typeof fetch, graphVersion: "v99.0" });
+    expect(JSON.parse(calls[1].init.body as string)).toMatchObject({ type: "sticker", sticker: { id: "MEDIA7" } });
   });
 });

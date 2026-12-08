@@ -132,6 +132,7 @@ export async function sendWhatsAppButtons(
 /** `{type:"image", image:{…}}`, `{type:"video", video:{…}}` or `{type:"audio", audio:{id}}` (audio takes no caption). */
 function mediaPart(mime: string, media: { id: string; caption?: string }) {
   if (mime.startsWith("audio/")) return { type: "audio", audio: { id: media.id } };
+  if (mime === "image/webp") return { type: "sticker", sticker: { id: media.id } };
   return mime.startsWith("video/") ? { type: "video", video: media } : { type: "image", image: media };
 }
 

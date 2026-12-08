@@ -102,6 +102,60 @@ export async function sendVoiceReply(
   });
 }
 
+export const MAX_STICKER_BYTES = 500 * 1024; // WhatsApp: 100 KB static, 500 KB animated
+
+const isWebp = (b: Uint8Array) =>
+  b.length > 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50;
+
+/**
+ * Staff send a sticker (WhatsApp only): either one already in our storage (a sticker that came in or
+ * went out before, by its message_media id) or a new .webp file. WhatsApp wants 512x512 WebP; Meta
+ * itself refuses anything else, and that error is shown on the message.
+ */
+export async function sendStickerReply(
+  db: Db,
+  deps: SendImageDeps,
+  input: { conversationId: string; userId: string; mediaId?: string; file?: ImageFile },
+): Promise<SendImageResult> {
+  const [conv] = await db
+    .select({ channelType: schema.channels.type })
+    .from(schema.conversations)
+    .innerJoin(schema.channels, eq(schema.channels.id, schema.conversations.channelId))
+    .where(eq(schema.conversations.id, input.conversationId))
+    .limit(1);
+  if (!conv) return { ok: false, error: "কথোপকথন পাওয়া যায়নি।" };
+  if (conv.channelType !== "whatsapp") return { ok: false, error: "স্টিকার শুধু WhatsApp-এ পাঠানো যায়।" };
+
+  let bytes: Uint8Array;
+  let store: () => Promise<string>;
+  if (input.mediaId) {
+    const [m] = await db
+      .select({ storageKey: schema.messageMedia.storageKey, mimeType: schema.messageMedia.mimeType, status: schema.messageMedia.status })
+      .from(schema.messageMedia)
+      .where(eq(schema.messageMedia.id, input.mediaId))
+      .limit(1);
+    if (!m || m.status !== "ready" || !m.storageKey || m.mimeType !== "image/webp") return { ok: false, error: "স্টিকারটা পাওয়া যায়নি।" };
+    const stored = await readMedia(m.storageKey, deps.dir);
+    if (!stored) return { ok: false, error: "স্টিকারটা পাওয়া যায়নি।" };
+    bytes = new Uint8Array(stored);
+    const key = m.storageKey;
+    store = async () => key;
+  } else if (input.file) {
+    bytes = input.file.bytes;
+    store = () => saveMedia(bytes, "webp", deps.dir);
+  } else return { ok: false, error: "ভুল অনুরোধ।" };
+
+  if (!isWebp(bytes)) return { ok: false, error: "স্টিকার হতে হবে WebP ফাইল।" };
+  if (bytes.byteLength > MAX_STICKER_BYTES) return { ok: false, error: "স্টিকার ৫০০ KB-এর বেশি হতে পারবে না।" };
+  return sendMedia(db, deps, {
+    conversationId: input.conversationId,
+    sender: { kind: "human", userId: input.userId },
+    file: { bytes, mimeType: "image/webp", fileName: "sticker.webp" },
+    store,
+    caption: "",
+  });
+}
+
 /** A file kept in MEDIA_DIR (for example a keyword rule's picture/video). */
 export interface StoredMedia {
   storageKey: string;
@@ -168,12 +222,12 @@ async function sendMedia(
     );
   }
   const humanAgent = window.mode === "human_agent_only";
-  const type = file.mimeType.startsWith("video/") ? "video" : file.mimeType.startsWith("audio/") ? "audio" : "image";
+  const type = file.mimeType === "image/webp" ? "sticker" : file.mimeType.startsWith("video/") ? "video" : file.mimeType.startsWith("audio/") ? "audio" : "image";
 
   // Keep our own copy first (the inbox shows it from there), then record as pending, then send.
   const storageKey = await input.store();
-  // Messenger sends the caption as a separate text; audio has no caption anywhere.
-  const shownCaption = channel.type === "whatsapp" && type !== "audio" ? caption : "";
+  // Messenger sends the caption as a separate text; audio and stickers have no caption anywhere.
+  const shownCaption = channel.type === "whatsapp" && type !== "audio" && type !== "sticker" ? caption : "";
   const [pending] = await db
     .insert(schema.messages)
     .values({

@@ -7,7 +7,7 @@ import { requireUser } from "@/core/auth/dal";
 import { db } from "@/db";
 import { addNote, assignConversation, markRead, resumeBot, setConversationStatus, type MutationResult } from "./mutations";
 import { sendReply } from "./send";
-import { sendImageReply, sendVoiceReply } from "./send-image";
+import { sendImageReply, sendStickerReply, sendVoiceReply } from "./send-image";
 import { sendTemplateToConversation } from "./send-template";
 import { requestPhoneNumber } from "./request-number";
 import { transferConversation } from "./transfer";
@@ -102,6 +102,23 @@ export async function voiceAction(formData: FormData): Promise<FormState> {
     { adapterFor: getAdapter },
     { conversationId: id.data, userId: user.id, file: { bytes: new Uint8Array(await file.arrayBuffer()), mimeType: file.type, fileName: file.name || "voice" } },
   );
+  if (!sent.ok) return { error: sent.error };
+  revalidatePath("/inbox");
+  return done();
+}
+
+/** Sends a sticker: a stored one (`mediaId`) or a new .webp file (`file`). WhatsApp only. */
+export async function stickerAction(formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const id = idSchema.safeParse(formData.get("conversationId"));
+  if (!id.success) return { error: "ভুল অনুরোধ।" };
+  const mediaRaw = formData.get("mediaId");
+  const media = mediaRaw ? idSchema.safeParse(mediaRaw) : null;
+  const file = formData.get("file");
+  if (media && !media.success) return { error: "ভুল অনুরোধ।" };
+  const upload = file instanceof File && file.size > 0 ? { bytes: new Uint8Array(await file.arrayBuffer()), mimeType: file.type, fileName: file.name || "sticker.webp" } : undefined;
+  if (!media && !upload) return { error: "ভুল অনুরোধ।" };
+  const sent = await sendStickerReply(db, { adapterFor: getAdapter }, { conversationId: id.data, userId: user.id, mediaId: media?.data, file: upload });
   if (!sent.ok) return { error: sent.error };
   revalidatePath("/inbox");
   return done();

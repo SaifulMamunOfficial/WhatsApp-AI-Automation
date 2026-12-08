@@ -147,7 +147,8 @@ export interface SendTextInput {
 /** One image to send (JPEG or PNG). The adapter uploads it to the provider, then sends it. */
 /** Files we can send: JPEG/PNG pictures and MP4 video (WhatsApp: 5 MB / 16 MB). */
 /** Pictures, MP4 video, and voice/audio (Ogg Opus is WhatsApp's voice-note format; MP4/AAC is what Safari records). */
-export type OutgoingMediaMime = "image/jpeg" | "image/png" | "video/mp4" | "audio/ogg" | "audio/mp4";
+export type OutgoingMediaMime = "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "audio/ogg" | "audio/mp4";
+/** image/webp is only ever sent as a WhatsApp sticker. */
 
 export interface SendImageInput {
   channelExternalId: string;

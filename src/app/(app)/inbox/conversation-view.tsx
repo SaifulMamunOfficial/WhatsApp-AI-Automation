@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { AlertCircle, ArrowLeft, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
+import { AlertCircle, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
 import { Alert, Avatar, Badge, buttonClass, cn } from "@/components/ui";
 import { StageSelector } from "./stage-selector";
 import { TransferDialog } from "./transfer-dialog";
 import type { LifecycleStage } from "@/core/contacts/stages";
 import { statusAction } from "@/core/inbox/actions";
-import type { ConversationDetail } from "@/core/inbox/queries";
+import { recentStickers, type ConversationDetail } from "@/core/inbox/queries";
+import { db } from "@/db";
 import { replyWindow } from "@/core/inbox/window";
 import { retryMediaAction } from "@/core/media/actions";
 import { kindOf } from "@/core/media/types";
@@ -22,7 +23,6 @@ import { HeaderMenu } from "./header-menu";
 import { TemplatePanel, type TemplateOption } from "./template-panel";
 import { RequestNumber } from "./request-number";
 import { isBsuid } from "@/channels/whatsapp/recipient";
-import { inboxHref } from "./conversation-list";
 import type { InboxParams } from "./page";
 
 type Message = ConversationDetail["messages"][number];
@@ -96,6 +96,10 @@ function Attachment({ m, t, num }: { m: Message; t: TFn; num: (n: number) => str
   const src = `/api/media/${m.mediaId}`;
   if (m.mediaStatus === "ready") {
     const group = kindOf(m.mediaMime)?.group;
+    // A sticker is shown as itself, small and uncropped (as in WhatsApp), not as a photo.
+    if (m.type === "sticker" && group === "image")
+      // eslint-disable-next-line @next/next/no-img-element -- private, auth-protected file
+      return <img src={src} alt={t("স্টিকার")} loading="lazy" className="mb-1 size-36 object-contain" />;
     if (group === "image")
       return (
         <a href={src} target="_blank" rel="noreferrer" className="-mx-1 -mt-0.5 mb-1 block overflow-hidden rounded-md">
@@ -265,7 +269,6 @@ export async function ConversationView({
   detail,
   users,
   viewer,
-  params,
   quickReplies,
   allTags,
   templatePanel,
@@ -292,6 +295,8 @@ export async function ConversationView({
   const win = replyWindow(c.channelType, c.lastCustomerMessageAt, { sender: "human" });
   const closed = c.status === "closed";
   const hiddenNumber = c.channelType === "whatsapp" && isBsuid(c.identityExternalId);
+  // Stickers can only be sent on WhatsApp (and only inside the reply window).
+  const stickers = c.channelType === "whatsapp" && win.mode === "open" ? await recentStickers(db) : undefined;
   const { items, reactions, byExternalId } = buildTimeline(messages, notes);
   const lastMessage = messages.at(-1);
 
@@ -303,9 +308,6 @@ export async function ConversationView({
       <HeaderBar
         identity={
           <>
-            <Link href={inboxHref(params, { c: null })} aria-label={t("তালিকায় ফিরুন")} className="-ml-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-2 md:hidden">
-              <ArrowLeft aria-hidden className="size-5" />
-            </Link>
             <Link href={`/contacts/${c.contactId}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 pr-1" title={t("কন্টাক্ট দেখুন")}>
               <Avatar name={name} channel={c.channelType} size="md" />
               <span className="min-w-0 flex-1 leading-tight">
@@ -434,6 +436,7 @@ export async function ConversationView({
             aiDisabledReason={aiDisabledReason}
             noteCount={notes.length}
             lockedText={win.mode === "closed" ? t(LOCK_TEXT[win.reason]) : undefined}
+            stickers={stickers}
           />
         </div>
       </div>

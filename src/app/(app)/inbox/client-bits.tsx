@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronDown, ImagePlus, Loader2, Lock, Mic, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Loader2, Lock, Mic, Smile, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { matchQuickReplies, slashQuery, type QuickReply } from "@/core/inbox/quick-reply-match";
 import { useI18n } from "@/lib/i18n/client";
-import { aiDraftAction, markReadAction, noteAction, replyAction, voiceAction } from "@/core/inbox/actions";
+import { aiDraftAction, markReadAction, noteAction, replyAction, stickerAction, voiceAction } from "@/core/inbox/actions";
+import { EmojiPicker } from "./emoji-picker";
 import type { FormState } from "@/core/inbox/actions";
 
 /** Fired after the person sent something, so the thread jumps to the newest message. */
@@ -196,6 +197,7 @@ export function ReplyForm({
   aiDisabledReason,
   noteCount = 0,
   lockedText,
+  stickers,
 }: {
   conversationId: string;
   disabled: boolean;
@@ -205,6 +207,8 @@ export function ReplyForm({
   noteCount?: number;
   /** Why replies are closed (shown in place of the box, with a way to write a note instead). */
   lockedText?: string;
+  /** Stickers that can be sent again; given only for WhatsApp conversations. */
+  stickers?: { mediaId: string }[];
 }) {
   const { t, num } = useI18n();
   const [mode, setMode] = useState<"reply" | "note">("reply");
@@ -225,6 +229,7 @@ export function ReplyForm({
   const [aiError, setAiError] = useState<string | null>(null);
   const [canRecord, setCanRecord] = useState(false);
   const [touch, setTouch] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const listId = useId();
 
   const announceSent = () => window.dispatchEvent(new Event(SENT_EVENT));
@@ -259,6 +264,38 @@ export function ReplyForm({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text, mode]);
+
+  /** Puts the emoji where the cursor is (or replaces the selection), then keeps typing from there. */
+  function insertEmoji(e: string) {
+    const el = areaRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + e + text.slice(end));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(start + e.length, start + e.length);
+    });
+  }
+
+  async function sendSticker(s: { mediaId: string } | { file: File }): Promise<boolean> {
+    const form = new FormData();
+    form.append("conversationId", conversationId);
+    if ("mediaId" in s) form.append("mediaId", s.mediaId);
+    else form.append("file", s.file);
+    try {
+      const res = await stickerAction(form);
+      if (res.error) {
+        voice.setError(res.error);
+        return false;
+      }
+      announceSent();
+      return true;
+    } catch {
+      voice.setError("স্টিকার পাঠানো যায়নি।");
+      return false;
+    }
+  }
 
   async function handleAiDraft() {
     setAiBusy(true);
@@ -345,6 +382,9 @@ export function ReplyForm({
   return (
     <form action={note ? noteFormAction : replyFormAction} className="relative">
       <input type="hidden" name="conversationId" value={conversationId} />
+      {emojiOpen && !locked && (
+        <EmojiPicker onEmoji={insertEmoji} stickers={note ? undefined : stickers} onSticker={sendSticker} onClose={() => setEmojiOpen(false)} />
+      )}
       {menuOpen && (
         <ul id={listId} role="listbox" aria-label={t("দ্রুত উত্তর")} className="scroll-thin absolute inset-x-0 bottom-full z-10 mb-2 max-h-60 overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-pop">
           {matches.map((r, i) => (
@@ -444,11 +484,23 @@ export function ReplyForm({
             the mic while the box is empty and Send as soon as something is typed or attached. */}
         <div
           className={cn(
-            "flex min-h-12 min-w-0 flex-1 items-end rounded-3xl border pl-4 pr-1 shadow-card transition-colors focus-within:ring-4",
+            "flex min-h-12 min-w-0 flex-1 items-end rounded-3xl border pl-1 pr-1 shadow-card transition-colors focus-within:ring-4",
             note ? "border-warning/40 bg-warning-soft focus-within:ring-warning/15" : "border-border bg-surface focus-within:border-brand/60 focus-within:ring-brand/10",
             locked && "opacity-60",
           )}
         >
+          <button
+            type="button"
+            data-emoji-toggle
+            disabled={locked || pending}
+            onClick={() => setEmojiOpen((o) => !o)}
+            aria-expanded={emojiOpen}
+            aria-label={stickers && !note ? t("ইমোজি ও স্টিকার") : t("ইমোজি")}
+            title={stickers && !note ? t("ইমোজি ও স্টিকার") : t("ইমোজি")}
+            className={cn("mb-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40", emojiOpen ? "text-brand" : "text-muted")}
+          >
+            <Smile aria-hidden className="size-[22px]" />
+          </button>
           <textarea
             ref={areaRef}
             name={note ? "body" : "text"}
@@ -471,7 +523,7 @@ export function ReplyForm({
             disabled={locked || pending}
             aria-label={note ? t("নতুন নোট") : t("উত্তর লিখুন")}
             placeholder={note ? t("অভ্যন্তরীণ নোট (গ্রাহক দেখবেন না)") : locked ? t("এখন উত্তর দেওয়া যাবে না") : t("মেসেজ লিখুন")}
-            className="block max-h-40 min-h-[42px] w-full resize-none bg-transparent py-2.5 text-[15px] leading-snug text-fg outline-none placeholder:text-muted/80"
+            className="block max-h-40 min-h-[42px] w-full resize-none bg-transparent py-2.5 pl-1 text-[15px] leading-snug text-fg outline-none placeholder:text-muted/80"
             onKeyDown={(e) => {
               if (menuOpen) {
                 if (e.key === "ArrowDown") {

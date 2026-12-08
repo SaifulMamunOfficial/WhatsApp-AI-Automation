@@ -240,3 +240,19 @@ export async function listAssignableUsers(db: Db) {
 
 export type ConversationRow = Awaited<ReturnType<typeof listConversations>>[number];
 export type ConversationDetail = NonNullable<Awaited<ReturnType<typeof getConversation>>>;
+
+/**
+ * Stickers staff can send again: every WebP sticker already stored (customers' and our own), newest
+ * first. The same sticker arrives as a new file each time, so equal sizes count as one.
+ */
+export async function recentStickers(db: Db, limit = 48): Promise<{ mediaId: string }[]> {
+  const rows = await db
+    .select({ mediaId: schema.messageMedia.id, size: schema.messageMedia.sizeBytes })
+    .from(schema.messageMedia)
+    .innerJoin(schema.messages, eq(schema.messages.id, schema.messageMedia.messageId))
+    .where(and(eq(schema.messages.type, "sticker"), eq(schema.messageMedia.status, "ready"), eq(schema.messageMedia.mimeType, "image/webp")))
+    .orderBy(desc(schema.messages.createdAt))
+    .limit(limit * 5);
+  const seen = new Set<number | null>();
+  return rows.filter((r) => (r.size !== null && seen.has(r.size) ? false : (seen.add(r.size), true))).slice(0, limit).map((r) => ({ mediaId: r.mediaId }));
+}
