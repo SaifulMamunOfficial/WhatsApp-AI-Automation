@@ -65,12 +65,8 @@ export const settings: Record<string, string> = {
   "ফাইলটা আসলে ছবি/ভিডিও নয় বা ধরন মিলছে না।": "The file isn't really a picture/video, or its type doesn't match.",
   "কমপক্ষে একটি keyword ও একটি উত্তর দিন (উত্তর সর্বোচ্চ ১০০০ অক্ষর)।": "Give at least one keyword and a reply (the reply can be up to 1000 characters).",
   "ফাইলটা সার্ভারে পাওয়া যায়নি।": "The file was not found on the server.",
-  "bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়, আর আমাদের দিক থেকে কিছুক্ষণ চুপ থাকলে আবার চালু হয় (নিচে ঘণ্টা ঠিক করুন)।":
-    "The bot sends one reply per message; if a rule higher up matches, the ones below it are skipped. When a person replies, the bot pauses in that conversation, and starts again after a quiet spell from our side (set the hours below).",
-  "মানুষের উত্তরের পরে bot আবার চালু (ঘণ্টা)": "Bot starts again after a human reply (hours)",
-  "আমাদের দিক থেকে এত ঘণ্টা কোনো মেসেজ না গেলে গ্রাহকের পরের মেসেজে bot আবার উত্তর দেয়। ০ দিলে কখনো নিজে থেকে চালু হয় না। ‘মানুষ দরকার’ চিহ্নিত কথোপকথনে চালু হয় না।":
-    "If we send nothing for this many hours, the bot answers the customer's next message again. 0 means never by itself. Conversations marked ‘Needs a human’ stay paused.",
-  "ঘণ্টা ০ থেকে ৭২০-এর মধ্যে পূর্ণ সংখ্যা দিন।": "Enter a whole number of hours from 0 to 720.",
+  "bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়; গ্রাহক আবার লিখলে কয়েক মিনিট অপেক্ষা করে, কেউ উত্তর না দিলে bot আবার উত্তর দেয় (নিচে মিনিট ঠিক করুন)।":
+    "The bot sends one reply per message; if a rule higher up matches, the ones below it are skipped. When a person replies, the bot pauses in that conversation; when the customer writes again it waits a few minutes, and if nobody replies the bot answers again (set the minutes below).",
   "নতুন চ্যানেল bot বন্ধ অবস্থায় শুরু হয়। মানুষ (ফোন/পেজ ইনবক্স/CRM) উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।":
     "New channels start with the bot off. When a person replies (phone / Page inbox / CRM), the bot stops by itself in that conversation.",
   "বন্ধ করুন": "Turn off",
@@ -221,4 +217,10 @@ export const settings: Record<string, string> = {
   "আপনি কি নিশ্চিত যে এই স্টেজটি মুছতে চান? কন্টাক্টগুলোর স্টেজ খালি হবে।": "Are you sure you want to delete this stage? Associated contacts will have their stage cleared.",
   "নতুন লাইফসাইকেল স্টেজ": "New Lifecycle Stage",
   "স্টেজ সম্পাদনা": "Edit Stage",
+  "মানুষের জন্য অপেক্ষা (মিনিট)": "Wait for a person (minutes)",
+  "গ্রাহক লিখলে AI এবং মানুষের হাতে থাকা কথোপকথনে bot এত মিনিট অপেক্ষা করে। এর মধ্যে কেউ উত্তর দিলে bot চুপ থাকে; কেউ না দিলে bot উত্তর দেয়। ০ দিলে অপেক্ষা নেই। ‘মানুষ দরকার’ চিহ্নিত কথোপকথনে bot চালু হয় না।": "When a customer writes, the AI (and the bot in conversations a person is handling) waits this many minutes. If someone replies in that time the bot stays quiet; if nobody does, the bot answers. 0 means no wait. The bot never takes over a conversation marked “Needs a human”.",
+  "মিনিট ০ থেকে ১২০-এর মধ্যে পূর্ণ সংখ্যা দিন।": "Enter a whole number of minutes from 0 to 120.",
+  "bot-এর নাম": "Bot name",
+  "bot-এর মেসেজের ওপরে ইনবক্সে দেখায়, আর AI গ্রাহককে এই নামে নিজের পরিচয় দেয়।": "Shown above the bot's messages in the inbox; the AI also introduces itself to customers by this name.",
+  "bot-এর নাম ১ থেকে ৬০ অক্ষরের মধ্যে দিন।": "Enter a bot name of 1 to 60 characters.",
 };

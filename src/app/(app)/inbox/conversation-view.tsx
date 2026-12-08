@@ -7,6 +7,7 @@ import type { LifecycleStage } from "@/core/contacts/stages";
 import { statusAction } from "@/core/inbox/actions";
 import { recentStickers, type ConversationDetail } from "@/core/inbox/queries";
 import { db } from "@/db";
+import { getBotName } from "@/core/automation/bot-name";
 import { replyWindow } from "@/core/inbox/window";
 import { retryMediaAction } from "@/core/media/actions";
 import { kindOf } from "@/core/media/types";
@@ -44,9 +45,9 @@ export const TYPE_LABEL: Record<string, string> = {
   unsupported: "অসমর্থিত মেসেজ",
 };
 
-function senderLabel(m: Message, t: TFn): string | null {
+function senderLabel(m: Message, t: TFn, botName: string): string | null {
   if (m.direction === "inbound") return null;
-  if (m.sentByBot) return t("বট");
+  if (m.sentByBot) return botName;
   if (m.sentByUserName) return m.sentByUserName;
   if (m.source === "phone_app") return t("ফোন অ্যাপ থেকে");
   if (m.source === "page_inbox") return t("পেজ ইনবক্স থেকে");
@@ -153,9 +154,12 @@ function Bubble({
   reactions,
   quoted,
   reactIn,
+  botName,
 }: {
   m: Message;
   t: TFn;
+  /** Shown above the bot's messages. */
+  botName: string;
   intl: string;
   num: (n: number) => string;
   first: boolean;
@@ -167,7 +171,7 @@ function Bubble({
   const out = m.direction === "outbound";
   const canReact = !!reactIn && !!m.externalId && m.status !== "pending" && m.status !== "failed";
   const width = "max-w-[85%] sm:max-w-[70%] lg:max-w-[62%]";
-  const label = first ? senderLabel(m, t) : null;
+  const label = first ? senderLabel(m, t, botName) : null;
   // The type chip only when there is no file to show (history, unsupported, or a type we do not fetch).
   const media = m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
   const status = { ...STATUS[m.status], label: t(STATUS[m.status].label) };
@@ -308,6 +312,7 @@ export async function ConversationView({
   orders?: { id: string; label: string; status: OrderStatus; title: string }[];
 }) {
   const { t, num, intl } = await getT();
+  const botName = await getBotName(db);
   const { conversation: c, messages, notes, contactTags } = detail;
   const name = c.contactName ?? c.identityDisplayName ?? c.identityExternalId;
   const win = replyWindow(c.channelType, c.lastCustomerMessageAt, { sender: "human" });
@@ -410,7 +415,7 @@ export async function ConversationView({
             showDay ||
             prev.kind !== "message" ||
             prev.m.direction !== m.direction ||
-            senderLabel(prev.m, t) !== senderLabel(m, t) ||
+            senderLabel(prev.m, t, botName) !== senderLabel(m, t, botName) ||
             m.sentAt.getTime() - prev.m.sentAt.getTime() > GROUP_GAP_MS;
           return (
             <div key={m.id}>
@@ -418,6 +423,7 @@ export async function ConversationView({
               <Bubble
                 m={m}
                 t={t}
+                botName={botName}
                 intl={intl}
                 num={num}
                 first={first}

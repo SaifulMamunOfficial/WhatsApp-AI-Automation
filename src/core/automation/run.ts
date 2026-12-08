@@ -9,7 +9,9 @@ import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
 import { sendBotMedia } from "@/core/inbox/send-image";
 import { parseAutomation, type Automation } from "./config";
-import { getBotResumeHours, pauseHasLapsed, resumeLapsedPause } from "./bot-resume";
+import { botDueAt, getHumanWaitMinutes, humanRepliedSince, liftPause, newerCustomerMessage } from "./bot-resume";
+import { enqueue } from "@/core/jobs/queue";
+import { getBotName } from "./bot-name";
 import { askConsentIfDue } from "./consent";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
@@ -21,8 +23,8 @@ export interface RunDeps {
   now?: () => Date;
   /** AI provider. undefined = from the environment; null = AI unavailable. */
   ai?: AiProvider | null;
-  /** Hours of silence after which a human's pause lapses; undefined = admin setting. */
-  resumeHours?: number;
+  /** Minutes the bot waits for a person before answering (AI, or a paused conversation); undefined = admin setting. */
+  humanWaitMinutes?: number;
 }
 
 export interface NewInbound {
@@ -33,7 +35,8 @@ export interface NewInbound {
 export type AiOutcome = AnswerResult | { kind: "rate_limited" };
 
 export type RunResult =
-  | { decision: Decision; sent?: SendReplyResult; ai?: AiOutcome }
+  /** deferUntil: nothing was done yet; run this message again at that time (waiting for a person). */
+  | { decision: Decision; sent?: SendReplyResult; ai?: AiOutcome; deferUntil?: Date }
   | { decision: { action: "none"; reason: "not_found" } };
 
 const HISTORY_FOR_AI = 10;
@@ -53,10 +56,17 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
   if (!row) return { decision: { action: "none", reason: "not_found" } };
   const { message, channel } = row;
 
-  // A human reply paused the bot; after a long enough silence from our side it answers again.
-  if (channel.botEnabled && row.conversation.botPaused) {
-    const hours = deps.resumeHours ?? (await getBotResumeHours(db));
-    if (pauseHasLapsed(row.conversation, message.sentAt, hours) && (await resumeLapsedPause(db, row.conversation.id, message.sentAt, hours))) {
+  const now = deps.now?.() ?? new Date();
+  const waitMinutes = deps.humanWaitMinutes ?? (await getHumanWaitMinutes(db));
+  const dueAt = botDueAt(message.sentAt, waitMinutes);
+
+  // A person has been handling this conversation (bot paused). Give them a few minutes to answer
+  // this message; if nobody does (busy, away, asleep) the bot takes over again.
+  if (channel.botEnabled && row.conversation.botPaused && !row.conversation.needsHuman) {
+    if (now < dueAt) return { decision: { action: "none", reason: "waiting_for_human" }, deferUntil: dueAt };
+    const answered = await humanRepliedSince(db, row.conversation.id, message.sentAt);
+    const newer = await newerCustomerMessage(db, row.conversation.id, message.sentAt);
+    if (!answered && !newer && (await liftPause(db, row.conversation.id))) {
       row.conversation = { ...row.conversation, botPaused: false };
       publishInboxEvent({ type: "conversation", conversationId: row.conversation.id });
     }
@@ -111,6 +121,10 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
   const decision = decideAutomation(automations, ctx);
 
   if (decision.action === "ai" && provider) {
+    // The AI waits for a person first: someone online answers themselves, and their reply pauses the bot.
+    if (now < dueAt) return { decision: { action: "none", reason: "waiting_for_human" }, deferUntil: dueAt };
+    // The customer wrote again meanwhile: only the newest message is answered (with the whole history).
+    if (await newerCustomerMessage(db, conversation.id, message.sentAt)) return { decision: { action: "none", reason: "newer_message" } };
     return runAi(db, deps, { row, provider, articles, decision, automations, ctx });
   }
   if (decision.action !== "reply") return { decision };
@@ -171,7 +185,7 @@ async function runAi(
   const history = recent.reverse().map((r) => ({ direction: r.direction, text: r.text ?? "" }));
   const query = history.filter((h) => h.direction === "inbound").slice(-3).map((h) => h.text).join(" ");
 
-  const result = await answerFromKnowledge(a.provider, { articles: retrieveArticles(query, a.articles), history });
+  const result = await answerFromKnowledge(a.provider, { articles: retrieveArticles(query, a.articles), history, botName: await getBotName(db) });
 
   if (result.kind === "answer") {
     const sent = await sendReply(db, deps.send, { conversationId, text: result.text, sender: "bot" });
@@ -218,6 +232,11 @@ export async function processNewInbound(db: Db, deps: RunDeps, list: NewInbound[
       const r = await runAutomationForMessage(db, deps, target);
       if ("sent" in r && r.sent && !r.sent.ok) log(`automation reply not sent (${r.sent.code}): ${r.sent.error}`);
       if ("ai" in r && r.ai?.kind === "error") log(`AI failed: ${r.ai.error}`);
+      if ("deferUntil" in r && r.deferUntil) {
+        // Come back when the wait is over ("automation" = AUTOMATION_QUEUE, named here to avoid an import cycle).
+        await enqueue(db, "automation", target, { runAt: r.deferUntil });
+        continue;
+      }
     } catch (err) {
       log("automation failed", err);
     }

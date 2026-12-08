@@ -18,9 +18,13 @@ export interface HistoryMessage {
 const MAX_ANSWER_CHARS = 1500;
 const MAX_TURN_CHARS = 1200;
 
-export function buildSystemPrompt(articles: Article[]): string {
+export function buildSystemPrompt(articles: Article[], botName?: string): string {
   const kb = articles.map((a, i) => `[${i + 1}] ${a.title}\n${a.content}`).join("\n\n");
-  return `তুমি Saimum Shilpigosthi-র গ্রাহকসেবা সহকারী, WhatsApp/Messenger-এ গ্রাহকের সাথে কথা বলছ।
+  // With a name the model introduces itself by it; drafts written for staff pass none.
+  const who = botName
+    ? `তোমার নাম "${botName}"। তুমি Saimum Shilpigosthi-র অফিস সহকারী, WhatsApp/Messenger-এ গ্রাহকের সাথে কথা বলছ। কেউ নাম বা পরিচয় জানতে চাইলে এই নাম বলবে; নিজেকে মানুষ বলে দাবি করবে না।`
+    : "তুমি Saimum Shilpigosthi-র গ্রাহকসেবা সহকারী, WhatsApp/Messenger-এ গ্রাহকের সাথে কথা বলছ।";
+  return `${who}
 
 কঠোর নিয়ম:
 1. শুধু নিচের "জ্ঞানভান্ডার" থেকে উত্তর দাও। সেখানে নেই এমন তথ্য (দাম, তারিখ, ঠিকানা, নিয়ম) কখনো বানিয়ে বলবে না; আন্দাজ করবে না।
@@ -71,14 +75,14 @@ export function parseAiReply(raw: string): { kind: "answer"; text: string } | { 
 
 export async function answerFromKnowledge(
   provider: AiProvider,
-  input: { articles: Article[]; history: HistoryMessage[] },
+  input: { articles: Article[]; history: HistoryMessage[]; botName?: string },
 ): Promise<AnswerResult> {
   const turns = toTurns(input.history);
   if (turns.length === 0) return { kind: "handoff", reason: "no_customer_text" };
   // With nothing to ground on, a model can only guess: hand over without spending a call.
   if (input.articles.length === 0) return { kind: "handoff", reason: "no_knowledge" };
   try {
-    const raw = await provider.complete({ system: buildSystemPrompt(input.articles), turns, maxTokens: 600 });
+    const raw = await provider.complete({ system: buildSystemPrompt(input.articles, input.botName), turns, maxTokens: 600 });
     return parseAiReply(raw);
   } catch (err) {
     return { kind: "error", error: err instanceof Error ? err.message : "AI error" };

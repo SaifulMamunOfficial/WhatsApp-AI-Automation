@@ -4,7 +4,7 @@ import * as schema from "@/db/schema";
 import { encryptSecret } from "@/lib/crypto";
 import { ingestEvents } from "@/core/inbox/ingest";
 import { processNewInbound, runAutomationForMessage, type RunDeps } from "@/core/automation/run";
-import { getBotResumeHours, pauseHasLapsed, setBotResumeHours } from "@/core/automation/bot-resume";
+import { DEFAULT_HUMAN_WAIT_MINUTES, getHumanWaitMinutes, setHumanWaitMinutes } from "@/core/automation/bot-resume";
 import type { NormalizedMessage } from "@/channels/types";
 import { createTestDb } from "./helpers/test-db";
 
@@ -215,61 +215,91 @@ describe("after-hours-only mode (through the runner)", () => {
   });
 });
 
-describe("a human's pause lapses after a quiet spell", () => {
-  const H = 60 * 60 * 1000;
-  // Staff answered from the phone at 08:00 UTC; the customer writes again later.
-  async function pausedByPhone() {
-    const early = setup(OPEN_NOW);
-    await early.receive(inbound({ text: "hello", externalId: "p1" }));
-    await ingestEvents(t.db, { statuses: [], messages: [inbound({ direction: "outbound", source: "phone_app", externalId: "pecho", text: "জি বলুন", contactName: undefined, timestamp: OPEN_NOW })] });
+describe("waiting for a person, then the bot (paused conversations)", () => {
+  const M = 60 * 1000;
+  const T = OPEN_NOW; // the customer's new message
+  // Staff answered from the phone; then the customer writes again at T.
+  async function pausedThenCustomerWrites(id = "w2", at = T) {
+    const early = setup(new Date(T.getTime() - 60 * M));
+    await early.receive(inbound({ text: "hello", externalId: "w1", timestamp: new Date(T.getTime() - 61 * M) }, early.deps.now!()));
+    await ingestEvents(t.db, { statuses: [], messages: [inbound({ direction: "outbound", source: "phone_app", externalId: "wecho", text: "জি বলুন", contactName: undefined, timestamp: new Date(T.getTime() - 59 * M) })] });
     expect((await conv()).botPaused).toBe(true);
+    await ingestEvents(t.db, { statuses: [], messages: [inbound({ text: "1", externalId: id, timestamp: at })] });
+    return (await conv()).id;
   }
+  const runAt = (when: Date, id: string, conversationId: string) => {
+    const s = setup(when);
+    return { s, run: () => runAutomationForMessage(t.db, s.deps, { conversationId, messageExternalId: id }) };
+  };
 
-  it("answers again once our side has been silent for the set hours (default 12)", async () => {
+  it("waits 5 minutes by default, then answers if nobody did (and lifts the pause)", async () => {
     await t.db.delete(schema.appMeta);
-    await pausedByPhone();
-    const soon = new Date(OPEN_NOW.getTime() + 2 * H);
-    const a = setup(soon);
-    await a.receive(inbound({ text: "1", externalId: "p2", timestamp: soon }, soon));
-    expect(a.send).not.toHaveBeenCalled();
+    expect(await getHumanWaitMinutes(t.db)).toBe(DEFAULT_HUMAN_WAIT_MINUTES);
+    const c = await pausedThenCustomerWrites();
+
+    const soon = runAt(new Date(T.getTime() + 2 * M), "w2", c);
+    const r = await soon.run();
+    expect(soon.s.send).not.toHaveBeenCalled();
+    expect("deferUntil" in r && r.deferUntil).toEqual(new Date(T.getTime() + 5 * M));
     expect((await conv()).botPaused).toBe(true);
 
-    const later = new Date(OPEN_NOW.getTime() + 13 * H);
-    const b = setup(later);
-    await b.receive(inbound({ text: "1", externalId: "p3", timestamp: later }, later));
-    expect(b.send).toHaveBeenCalledTimes(1);
-    expect(b.send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা");
+    const later = runAt(new Date(T.getTime() + 5 * M), "w2", c);
+    await later.run();
+    expect(later.s.send).toHaveBeenCalledTimes(1);
+    expect(later.s.send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা");
     expect((await conv()).botPaused).toBe(false);
   });
 
-  it("follows the admin setting, and 0 means never", async () => {
-    expect(await setBotResumeHours(t.db, "1")).toEqual({ ok: true });
-    expect(await getBotResumeHours(t.db)).toBe(1);
-    await pausedByPhone();
-    const later = new Date(OPEN_NOW.getTime() + 2 * H);
-    const a = setup(later);
-    await a.receive(inbound({ text: "1", externalId: "q2", timestamp: later }, later));
-    expect(a.send).toHaveBeenCalledTimes(1);
+  it("stays quiet when a person answers within the wait", async () => {
+    const c = await pausedThenCustomerWrites();
+    await ingestEvents(t.db, { statuses: [], messages: [inbound({ direction: "outbound", source: "phone_app", externalId: "wecho2", text: "ফি ৫০০০", contactName: undefined, timestamp: new Date(T.getTime() + 2 * M) })] });
+    const later = runAt(new Date(T.getTime() + 6 * M), "w2", c);
+    const r = await later.run();
+    expect(later.s.send).not.toHaveBeenCalled();
+    expect("deferUntil" in r && r.deferUntil).toBeFalsy();
+    expect((await conv()).botPaused).toBe(true);
+  });
 
-    await t.db.delete(schema.contacts);
-    expect(await setBotResumeHours(t.db, 0)).toEqual({ ok: true });
-    await pausedByPhone();
-    const muchLater = new Date(OPEN_NOW.getTime() + 300 * H);
-    const b = setup(muchLater);
-    await b.receive(inbound({ text: "1", externalId: "q3", timestamp: muchLater }, muchLater));
-    expect(b.send).not.toHaveBeenCalled();
+  it("answers only the newest of several quick customer messages", async () => {
+    const c = await pausedThenCustomerWrites();
+    await ingestEvents(t.db, { statuses: [], messages: [inbound({ text: "1", externalId: "w3", timestamp: new Date(T.getTime() + 1 * M) })] });
+    const first = runAt(new Date(T.getTime() + 6 * M), "w2", c);
+    await first.run();
+    expect(first.s.send).not.toHaveBeenCalled();
+    const second = runAt(new Date(T.getTime() + 6 * M), "w3", c);
+    await second.run();
+    expect(second.s.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("never takes over a conversation that needs a human", async () => {
+    const c = await pausedThenCustomerWrites();
+    await t.db.update(schema.conversations).set({ needsHuman: true }).where(eq(schema.conversations.id, c));
+    const later = runAt(new Date(T.getTime() + 60 * M), "w2", c);
+    await later.run();
+    expect(later.s.send).not.toHaveBeenCalled();
+    expect((await conv()).botPaused).toBe(true);
+  });
+
+  it("a deferred message is put back on the queue for when the wait ends", async () => {
+    await t.db.delete(schema.jobs);
+    await pausedThenCustomerWrites("w9", new Date(T.getTime() - 60 * 1000));
+    // receive() path: processNewInbound sees "wait" and queues the message again.
+    const { deps } = setup(T);
+    const c = (await conv()).id;
+    await processNewInbound(t.db, deps, [{ conversationId: c, messageExternalId: "w9" }]);
+    const jobs = await t.db.select().from(schema.jobs);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ queue: "automation", payload: { conversationId: c, messageExternalId: "w9" } });
+    expect(jobs[0].runAt).toEqual(new Date(T.getTime() + 4 * M));
+  });
+
+  it("the wait is an admin setting (0 = answer at once); bad values are refused", async () => {
+    expect(await setHumanWaitMinutes(t.db, "0")).toEqual({ ok: true });
+    const c = await pausedThenCustomerWrites();
+    const now = runAt(T, "w2", c);
+    await now.run();
+    expect(now.s.send).toHaveBeenCalledTimes(1);
+    for (const bad of ["-1", "1.5", "abc", "", 121]) expect((await setHumanWaitMinutes(t.db, bad)).ok).toBe(false);
     await t.db.delete(schema.appMeta);
-  });
-
-  it("rejects bad hours", async () => {
-    for (const bad of ["-1", "1.5", "abc", "", 721]) expect((await setBotResumeHours(t.db, bad)).ok).toBe(false);
-  });
-
-  it("keeps a conversation that needs a human paused", () => {
-    const at = new Date(OPEN_NOW.getTime() + 100 * H);
-    expect(pauseHasLapsed({ botPaused: true, needsHuman: true, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(false);
-    expect(pauseHasLapsed({ botPaused: true, needsHuman: false, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(true);
-    expect(pauseHasLapsed({ botPaused: true, needsHuman: false, lastOutboundMessageAt: null }, at, 12)).toBe(true);
-    expect(pauseHasLapsed({ botPaused: false, needsHuman: false, lastOutboundMessageAt: OPEN_NOW }, at, 12)).toBe(false);
   });
 });

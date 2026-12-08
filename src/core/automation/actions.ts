@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/core/auth/dal";
 import { db } from "@/db";
-import { setBotResumeHours } from "./bot-resume";
+import { setBotName } from "./bot-name";
+import { setHumanWaitMinutes } from "./bot-resume";
 import { addKeywordRule, deleteAutomation, saveConsentAutomation, saveSimpleAutomation, setAutomationEnabled, setBotMode, updateKeywordRule } from "./admin";
 import type { KeywordMedia } from "./config";
 import { storeKeywordFile } from "./keyword-media";
@@ -102,8 +103,14 @@ export async function saveConsentAction(formData: FormData): Promise<void> {
   done();
 }
 
-export async function setBotResumeAction(formData: FormData): Promise<void> {
+export async function setHumanWaitAction(formData: FormData): Promise<void> {
   await requireRole("admin");
-  await setBotResumeHours(db, formData.get("hours"));
+  await setHumanWaitMinutes(db, formData.get("minutes"));
+  done();
+}
+
+export async function setBotNameAction(formData: FormData): Promise<void> {
+  await requireRole("admin");
+  await setBotName(db, formData.get("name"));
   done();
 }

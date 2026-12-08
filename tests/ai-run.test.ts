@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { encryptSecret } from "@/lib/crypto";
 import { ingestEvents } from "@/core/inbox/ingest";
-import { processNewInbound, type RunDeps } from "@/core/automation/run";
+import { processNewInbound, runAutomationForMessage, type RunDeps } from "@/core/automation/run";
 import { sendReply } from "@/core/inbox/send";
 import { setConversationStatus } from "@/core/inbox/mutations";
 import { listConversations } from "@/core/inbox/queries";
@@ -11,6 +11,8 @@ import { AiProviderError, type AiProvider } from "@/core/ai/providers";
 import { addArticle, deleteArticle, saveAiSettings, setArticleEnabled, updateArticle } from "@/core/ai/admin";
 import { decideAutomation, type AutomationContext } from "@/core/automation/engine";
 import type { NormalizedMessage } from "@/channels/types";
+import { DEFAULT_BOT_NAME, getBotName, parseBotName, setBotName } from "@/core/automation/bot-name";
+import { buildSystemPrompt } from "@/core/ai/answer";
 import { createTestDb } from "./helpers/test-db";
 
 let t: Awaited<ReturnType<typeof createTestDb>>;
@@ -43,26 +45,39 @@ const inbound = (text: string, id: string, ts = NOW.getTime() - 60_000): Normali
   direction: "inbound", source: "api", type: "text", text, timestamp: new Date(ts),
 });
 
-function setup(reply: string | Error | null | "NO_PROVIDER") {
+function setup(reply: string | Error | null | "NO_PROVIDER", humanWaitMinutes = 0) {
   const send = vi.fn().mockImplementation(async () => ({ externalId: `bot-${Math.random()}` }));
   const complete = vi.fn().mockImplementation(async () => {
     if (reply instanceof Error) throw reply;
     return reply as string;
   });
   const ai: AiProvider | null = reply === "NO_PROVIDER" ? null : { name: "anthropic", complete };
-  const deps: RunDeps = { send: { adapterFor: () => ({ sendText: send }), now: () => NOW }, now: () => NOW, office: { tz: "Asia/Dhaka", open: "10:00", close: "22:00" }, ai };
+  const deps: RunDeps = { send: { adapterFor: () => ({ sendText: send }), now: () => NOW }, now: () => NOW, office: { tz: "Asia/Dhaka", open: "10:00", close: "22:00" }, ai, humanWaitMinutes };
   const receive = async (m: NormalizedMessage) => {
     const r = await ingestEvents(t.db, { messages: [m], statuses: [] });
     const log = vi.fn();
     await processNewInbound(t.db, deps, r.newInbound, log);
     return log;
   };
-  return { send, complete, receive };
+  return { send, complete, receive, deps };
 }
 const conv = async () => (await t.db.select().from(schema.conversations))[0];
 const ANSWER = '{"answer":"ফি ৫০০০ টাকা।","handoff":false,"reason":"kb"}';
 
 describe("AI bot", () => {
+  it("waits for a person first: no AI call within the wait, then answers if nobody replied", async () => {
+    const { send, complete, receive } = setup(ANSWER, 5);
+    await receive(inbound("ফি কত?", "w1")); // 1 minute old
+    expect(complete).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    const c = await conv();
+    const later = setup(ANSWER, 5);
+    later.deps.now = () => new Date(NOW.getTime() + 5 * 60_000);
+    await runAutomationForMessage(t.db, later.deps, { conversationId: c.id, messageExternalId: "w1" });
+    expect(later.send).toHaveBeenCalledTimes(1);
+    expect(later.send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা।");
+  });
+
   it("answers from the knowledge base and sends it as a bot reply", async () => {
     const { send, complete, receive } = setup(ANSWER);
     await receive(inbound("ফি কত?", "m1"));
@@ -72,6 +87,27 @@ describe("AI bot", () => {
     expect(send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা।");
     const c = await conv();
     expect(c).toMatchObject({ needsHuman: false, botPaused: false });
+  });
+
+  it("introduces itself by the bot name (default Morujhor), which admins can change", async () => {
+    expect(await getBotName(t.db)).toBe(DEFAULT_BOT_NAME);
+    const first = setup(ANSWER);
+    await first.receive(inbound("তোমার নাম কী?", "n1"));
+    expect(first.complete.mock.calls[0][0].system).toContain("Morujhor (Office Assistant)");
+
+    expect(await setBotName(t.db, "   ")).toMatchObject({ ok: false });
+    expect(await setBotName(t.db, "x".repeat(61))).toMatchObject({ ok: false });
+    expect(await setBotName(t.db, "  Saimum   Helper ")).toEqual({ ok: true });
+    expect(await getBotName(t.db)).toBe("Saimum Helper");
+    const second = setup(ANSWER);
+    await second.receive(inbound("আর ঠিকানা?", "n2", NOW.getTime() - 30_000));
+    expect(second.complete.mock.calls[0][0].system).toContain('"Saimum Helper"');
+    await setBotName(t.db, DEFAULT_BOT_NAME);
+  });
+
+  it("staff drafts carry no bot name", () => {
+    expect(buildSystemPrompt([])).not.toContain(DEFAULT_BOT_NAME);
+    expect(parseBotName(42)).toBeNull();
   });
 
   it("keyword rules win and the AI is not even called", async () => {

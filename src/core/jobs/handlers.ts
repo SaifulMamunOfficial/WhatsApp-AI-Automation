@@ -8,7 +8,7 @@ import { askConsentIfDue, type ConsentDeps } from "@/core/automation/consent";
 import type { Db } from "@/core/inbox/ingest";
 import { downloadAndNotify } from "@/core/media/notify";
 import { refreshMessengerProfile, type ProfileDeps } from "@/core/contacts/profile";
-import type { Handlers } from "./queue";
+import { enqueue, type Handlers } from "./queue";
 
 // What the worker does for each kind of job. A handler that THROWS is retried by the queue
 // (after a growing delay); one that returns normally is finished.
@@ -43,6 +43,11 @@ export function automationHandler(database: Db = db, deps: RunDeps = { send: { a
       const r = await runAutomationForMessage(database, deps, p.data);
       if ("sent" in r && r.sent && !r.sent.ok) log(`automation reply not sent (${r.sent.code}): ${r.sent.error}`);
       if ("ai" in r && r.ai?.kind === "error") log(`AI failed: ${r.ai.error}`);
+      // Waiting for a person: look at this message again when the wait is over (consent waits too).
+      if ("deferUntil" in r && r.deferUntil) {
+        await enqueue(database, AUTOMATION_QUEUE, p.data, { runAt: r.deferUntil });
+        return;
+      }
     }
     // After the reply: ask once whether they want broadcasts (claims the contact, so safe on retry).
     const consent = await askConsentIfDue(database, consentDeps, p.data);

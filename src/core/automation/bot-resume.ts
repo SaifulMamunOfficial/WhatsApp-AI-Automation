@@ -1,33 +1,34 @@
-import { and, eq, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 
-// A human reply (CRM / phone app / Page inbox) pauses the bot in that conversation so it does not
-// talk over staff. Without an end, almost every old customer would never get a bot reply again.
-// So the pause lapses once our side has been silent for N hours: the customer's next message is
-// answered by the bot again. A conversation flagged "needs a human" (AI handoff) stays paused.
+// "Wait for a person, then the bot." A customer message that the AI would answer, or that arrives
+// in a conversation a person has been handling (bot paused), first waits a few minutes (default 5).
+//  - If a person replies in that time (CRM, phone app, Page inbox), the bot stays quiet.
+//  - If nobody does, the bot answers (and a person's pause on the conversation is lifted).
+// So staff who are online keep the conversation; when they are busy or away the customer still
+// gets an answer within minutes. A conversation flagged "needs a human" (AI handoff) stays paused.
 
-export const DEFAULT_BOT_RESUME_HOURS = 12;
-/** 0 = never resume by itself (the old behaviour: only the "Turn the bot back on" button). */
-export const MAX_BOT_RESUME_HOURS = 24 * 30;
+export const DEFAULT_HUMAN_WAIT_MINUTES = 5;
+export const MAX_HUMAN_WAIT_MINUTES = 120;
 
-const KEY = "bot_resume_hours";
-const HOUR = 60 * 60 * 1000;
+const KEY = "bot_human_wait_minutes";
+const MINUTE = 60 * 1000;
 
-export function parseResumeHours(value: unknown): number | null {
+export function parseWaitMinutes(value: unknown): number | null {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
-  if (!Number.isInteger(n) || n < 0 || n > MAX_BOT_RESUME_HOURS) return null;
+  if (!Number.isInteger(n) || n < 0 || n > MAX_HUMAN_WAIT_MINUTES) return null;
   return n;
 }
 
-export async function getBotResumeHours(db: Db): Promise<number> {
+export async function getHumanWaitMinutes(db: Db): Promise<number> {
   const [row] = await db.select({ value: schema.appMeta.value }).from(schema.appMeta).where(eq(schema.appMeta.key, KEY)).limit(1);
-  return parseResumeHours(row?.value) ?? DEFAULT_BOT_RESUME_HOURS;
+  return parseWaitMinutes(row?.value) ?? DEFAULT_HUMAN_WAIT_MINUTES;
 }
 
-export async function setBotResumeHours(db: Db, hours: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  const n = parseResumeHours(hours);
-  if (n === null) return { ok: false, error: "ঘণ্টা ০ থেকে ৭২০-এর মধ্যে পূর্ণ সংখ্যা দিন।" };
+export async function setHumanWaitMinutes(db: Db, minutes: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const n = parseWaitMinutes(minutes);
+  if (n === null) return { ok: false, error: "মিনিট ০ থেকে ১২০-এর মধ্যে পূর্ণ সংখ্যা দিন।" };
   await db
     .insert(schema.appMeta)
     .values({ key: KEY, value: String(n) })
@@ -35,33 +36,40 @@ export async function setBotResumeHours(db: Db, hours: unknown): Promise<{ ok: t
   return { ok: true };
 }
 
-/**
- * True when a paused conversation should let the bot answer this customer message:
- * our last outgoing message (any: CRM, phone app, Page inbox, template) is at least `hours`
- * older than the customer's message, and no AI handoff is waiting for a person.
- */
-export function pauseHasLapsed(
-  conversation: { botPaused: boolean; needsHuman: boolean; lastOutboundMessageAt: Date | null },
-  messageAt: Date,
-  hours: number,
-): boolean {
-  if (!conversation.botPaused || conversation.needsHuman || hours <= 0) return false;
-  if (!conversation.lastOutboundMessageAt) return true;
-  return messageAt.getTime() - conversation.lastOutboundMessageAt.getTime() >= hours * HOUR;
+/** When the bot may act on a customer message sent at `sentAt`. */
+export function botDueAt(sentAt: Date, minutes: number): Date {
+  return new Date(sentAt.getTime() + minutes * MINUTE);
 }
 
-/**
- * Clears the pause, re-checking the silence in the same statement: if a person replied in the
- * meantime (newer last outbound) or an AI handoff is waiting, nothing changes.
- */
-export async function resumeLapsedPause(db: Db, conversationId: string, messageAt: Date, hours: number): Promise<boolean> {
-  if (hours <= 0) return false;
+/** Did a person (not the bot) send anything in this conversation after the customer's message? Reactions do not count. */
+export async function humanRepliedSince(db: Db, conversationId: string, since: Date): Promise<boolean> {
+  const m = schema.messages;
+  const [row] = await db
+    .select({ id: m.id })
+    .from(m)
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, false), ne(m.type, "reaction"), gt(m.sentAt, since)))
+    .limit(1);
+  return !!row;
+}
+
+/** Has the customer written again since? Then only that newest message gets the bot's answer. */
+export async function newerCustomerMessage(db: Db, conversationId: string, since: Date): Promise<boolean> {
+  const m = schema.messages;
+  const [row] = await db
+    .select({ id: m.id })
+    .from(m)
+    .where(and(eq(m.conversationId, conversationId), eq(m.direction, "inbound"), eq(m.source, "api"), ne(m.type, "reaction"), gt(m.sentAt, since)))
+    .limit(1);
+  return !!row;
+}
+
+/** Lifts a person's pause, unless an AI handoff is waiting for a person. */
+export async function liftPause(db: Db, conversationId: string): Promise<boolean> {
   const c = schema.conversations;
-  const silentSince = new Date(messageAt.getTime() - hours * HOUR);
   const done = await db
     .update(c)
     .set({ botPaused: false })
-    .where(and(eq(c.id, conversationId), eq(c.botPaused, true), eq(c.needsHuman, false), or(isNull(c.lastOutboundMessageAt), lte(c.lastOutboundMessageAt, silentSince))))
+    .where(and(eq(c.id, conversationId), eq(c.botPaused, true), eq(c.needsHuman, false)))
     .returning({ id: c.id });
   return done.length > 0;
 }
