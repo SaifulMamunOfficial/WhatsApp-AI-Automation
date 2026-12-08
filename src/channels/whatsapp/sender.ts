@@ -98,6 +98,37 @@ export async function sendWhatsAppContactRequest(
 }
 
 /**
+ * Sends a text with up to 3 quick-reply buttons (interactive "button"). A tap comes back as an
+ * inbound interactive message whose button_reply.id is the button id. Free-form: 24h window only.
+ */
+export async function sendWhatsAppButtons(
+  input: Omit<SendTextInput, "humanAgent"> & { buttons: { id: string; title: string }[] },
+  opts: WhatsAppSenderOptions = {},
+): Promise<SendResult> {
+  const version = opts.graphVersion ?? process.env.META_GRAPH_VERSION ?? "v23.0";
+  const res = await (opts.fetchImpl ?? fetch)(`https://graph.facebook.com/${version}/${encodeURIComponent(input.channelExternalId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      ...recipientFields(input.to),
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: input.text },
+        action: { buttons: input.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) },
+      },
+    }),
+  });
+  const body = ((await res.json().catch(() => undefined)) ?? {}) as { messages?: { id?: string }[]; error?: { message?: string; code?: number } };
+  if (!res.ok) throw new WhatsAppSendError(body.error?.message ?? `WhatsApp send failed with HTTP ${res.status}`, res.status, body.error?.code);
+  const id = body.messages?.[0]?.id;
+  if (!id) throw new WhatsAppSendError("WhatsApp response had no message id", res.status);
+  return { externalId: id };
+}
+
+/**
  * Sends a picture: first uploads the file to Meta (POST /{phone-number-id}/media, multipart), then
  * sends an image message that points at the returned media id. Free-form, so only inside the 24h
  * window like text. NOT yet verified against the live Cloud API (written from Meta's documented shape).

@@ -4,9 +4,9 @@ import { asc } from "drizzle-orm";
 import { Bot, ChevronRight, Hand, KeyRound, Moon } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
-import { addKeywordAction, deleteAutomationAction, saveSimpleAction, setBotModeAction, toggleAutomationAction } from "@/core/automation/actions";
+import { addKeywordAction, deleteAutomationAction, saveConsentAction, saveSimpleAction, setBotModeAction, toggleAutomationAction } from "@/core/automation/actions";
 import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
-import { parseAutomation } from "@/core/automation/config";
+import { DEFAULT_CONSENT_NO, DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_YES, parseAutomation } from "@/core/automation/config";
 import { officeHoursFromEnv } from "@/core/automation/office-hours";
 import { db } from "@/db";
 import { automations, channels } from "@/db/schema";
@@ -29,7 +29,7 @@ const btn = buttonClass("secondary", "sm");
 const MODE_TONE: Record<BotMode, "neutral" | "info" | "success"> = { off: "neutral", after_hours: "info", always: "success" };
 
 function modeLabel(mode: BotMode, t: TFn): string {
-  return mode === "off" ? t("বন্ধ") : mode === "after_hours" ? t("শুধু অফিস বন্ধের সময়") : t("সবসময় চালু");
+  return mode === "off" ? t("বন্ধ আছে") : mode === "after_hours" ? t("শুধু অফিস বন্ধের সময়") : t("সবসময় চালু");
 }
 
 /** One card per message type (welcome / after-hours): the text, an on/off box and Save. */
@@ -38,7 +38,7 @@ function MessageCard({ title, hint, kind, text, enabled, saved, t, children }: {
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-bold">{title}</h2>
-        {saved ? <Badge tone={enabled ? "success" : "neutral"}>{enabled ? t("চালু") : t("বন্ধ")}</Badge> : <Badge tone="warning">{t("এখনো লেখা হয়নি")}</Badge>}
+        {saved ? <Badge tone={enabled ? "success" : "neutral"}>{enabled ? t("চালু") : t("বন্ধ আছে")}</Badge> : <Badge tone="warning">{t("এখনো লেখা হয়নি")}</Badge>}
       </div>
       <p className="text-sm text-muted">{hint}</p>
       {children}
@@ -66,6 +66,9 @@ async function Content() {
   const welcome = parsed.find((p) => p.a?.kind === "welcome" && p.row.channelId === null);
   const office = parsed.find((p) => p.a?.kind === "office_hours" && p.row.channelId === null);
   const keywords = parsed.filter((p) => p.a?.kind === "keyword");
+  const consentRow = parsed.find((p) => p.a?.kind === "consent" && p.row.channelId === null);
+  const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : { text: DEFAULT_CONSENT_TEXT, yes: DEFAULT_CONSENT_YES, no: DEFAULT_CONSENT_NO };
+  const consentOn = !!consentRow?.row.enabled;
   const hours = officeHoursFromEnv();
   const textOf = (p: typeof welcome) => (p?.a && "text" in p.a.config ? p.a.config.text : "");
 
@@ -77,8 +80,8 @@ async function Content() {
 
       <section aria-label={t("মূল সংখ্যা")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={<Bot className="size-5" />} label={t("bot চালু চ্যানেল")} value={num(chs.filter((c) => c.botEnabled).length)} hint={t("মোট {n}টির মধ্যে", { n: num(chs.length) })} tone={chs.some((c) => c.botEnabled) ? "success" : undefined} />
-        <StatCard icon={<Hand className="size-5" />} label={t("স্বাগত মেসেজ")} value={welcome?.row.enabled ? t("চালু") : t("বন্ধ")} tone={welcome?.row.enabled ? "success" : undefined} />
-        <StatCard icon={<Moon className="size-5" />} label={t("অফিস সময়ের বাইরে")} value={office?.row.enabled ? t("চালু") : t("বন্ধ")} tone={office?.row.enabled ? "success" : undefined} />
+        <StatCard icon={<Hand className="size-5" />} label={t("স্বাগত মেসেজ")} value={welcome?.row.enabled ? t("চালু") : t("বন্ধ আছে")} tone={welcome?.row.enabled ? "success" : undefined} />
+        <StatCard icon={<Moon className="size-5" />} label={t("অফিস সময়ের বাইরে")} value={office?.row.enabled ? t("চালু") : t("বন্ধ আছে")} tone={office?.row.enabled ? "success" : undefined} />
         <StatCard icon={<KeyRound className="size-5" />} label={t("চালু keyword নিয়ম")} value={num(keywords.filter((k) => k.row.enabled).length)} hint={t("মোট {n}টির মধ্যে", { n: num(keywords.length) })} />
       </section>
 
@@ -124,7 +127,7 @@ async function Content() {
                         <input type="hidden" name="channelId" value={c.id} />
                         {/* key: React resets the form after the action, so remount to show the new server value */}
                         <select key={mode} name="mode" defaultValue={mode} aria-label={t("bot-এর মোড")} className={cn(fieldClass, "min-h-10 min-w-0 flex-1 py-1")}>
-                          <option value="off">{t("বন্ধ")}</option>
+                          <option value="off">{t("বন্ধ আছে")}</option>
                           <option value="after_hours">{t("শুধু অফিস বন্ধের সময়")}</option>
                           <option value="always">{t("সবসময় চালু")}</option>
                         </select>
@@ -161,6 +164,34 @@ async function Content() {
               <Link href="/settings/holidays" className="font-semibold text-brand hover:underline">{t("ছুটির দিন")}</Link> {t("পেজে।")}
             </p>
           </MessageCard>
+
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold">{t("Broadcast-এর সম্মতি চাওয়া")}</h2>
+              <Badge tone={consentOn ? "success" : "neutral"}>{consentOn ? t("চালু") : t("বন্ধ আছে")}</Badge>
+            </div>
+            <p className="text-sm text-muted">
+              {t("WhatsApp-এ গ্রাহক প্রথম মেসেজ দিলে একবার দুটো বোতামসহ এই প্রশ্ন যায়। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।")}
+            </p>
+            {/* key: React resets the form after the action, so remount when the saved values change */}
+            <form key={`${consent.text}|${consent.yes}|${consent.no}|${consentOn}`} action={saveConsentAction} className="space-y-3">
+              <Field label={t("প্রশ্ন")}>
+                <textarea name="text" rows={3} maxLength={1000} required defaultValue={consent.text} className={fieldClass} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("“হ্যাঁ” বোতাম (সর্বোচ্চ ২০ অক্ষর)")}>
+                  <input name="yes" maxLength={20} required defaultValue={consent.yes} className={fieldClass} />
+                </Field>
+                <Field label={t("“না” বোতাম (সর্বোচ্চ ২০ অক্ষর)")}>
+                  <input name="no" maxLength={20} required defaultValue={consent.no} className={fieldClass} />
+                </Field>
+              </div>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <input type="checkbox" name="enabled" defaultChecked={consentOn} className="size-4" /> {t("চালু")}
+              </label>
+              <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
+            </form>
+          </Card>
         </div>
 
         <Card className="min-w-0 space-y-4 p-4 sm:p-5">

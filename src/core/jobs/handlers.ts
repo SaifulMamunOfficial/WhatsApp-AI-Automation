@@ -4,6 +4,7 @@ import { getAdapter } from "@/channels/registry";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { runAutomationForMessage, type RunDeps } from "@/core/automation/run";
+import { askConsentIfDue, type ConsentDeps } from "@/core/automation/consent";
 import type { Db } from "@/core/inbox/ingest";
 import { downloadAndNotify } from "@/core/media/notify";
 import type { Handlers } from "./queue";
@@ -29,16 +30,20 @@ export async function botAlreadyReplied(db: Db, conversationId: string, messageE
   return !!reply;
 }
 
-export function automationHandler(database: Db = db, deps: RunDeps = { send: { adapterFor: getAdapter } }, log: (msg: string, err?: unknown) => void = (m, e) => console.error(`[automation] ${m}`, e)) {
+export function automationHandler(database: Db = db, deps: RunDeps = { send: { adapterFor: getAdapter } }, log: (msg: string, err?: unknown) => void = (m, e) => console.error(`[automation] ${m}`, e), consentDeps: ConsentDeps = {}) {
   return async (payload: unknown): Promise<void> => {
     const p = automationPayload.safeParse(payload);
     if (!p.success) return; // malformed: retrying cannot fix it
-    if (await botAlreadyReplied(database, p.data.conversationId, p.data.messageExternalId)) return;
-    // A thrown error here (database trouble, a crash) is retried. A reply that Meta refuses is not:
-    // that is recorded on the message itself and retrying a send could double-reply.
-    const r = await runAutomationForMessage(database, deps, p.data);
-    if ("sent" in r && r.sent && !r.sent.ok) log(`automation reply not sent (${r.sent.code}): ${r.sent.error}`);
-    if ("ai" in r && r.ai?.kind === "error") log(`AI failed: ${r.ai.error}`);
+    if (!(await botAlreadyReplied(database, p.data.conversationId, p.data.messageExternalId))) {
+      // A thrown error here (database trouble, a crash) is retried. A reply that Meta refuses is not:
+      // that is recorded on the message itself and retrying a send could double-reply.
+      const r = await runAutomationForMessage(database, deps, p.data);
+      if ("sent" in r && r.sent && !r.sent.ok) log(`automation reply not sent (${r.sent.code}): ${r.sent.error}`);
+      if ("ai" in r && r.ai?.kind === "error") log(`AI failed: ${r.ai.error}`);
+    }
+    // After the reply: ask once whether they want broadcasts (claims the contact, so safe on retry).
+    const consent = await askConsentIfDue(database, consentDeps, p.data);
+    if (!consent.asked && consent.reason === "send_failed") log(`consent question not sent: ${consent.error}`);
   };
 }
 

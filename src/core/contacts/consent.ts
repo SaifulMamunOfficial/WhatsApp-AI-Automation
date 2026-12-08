@@ -14,7 +14,8 @@ export function isOptOutText(text: string | null | undefined): boolean {
   return OPT_OUT_WORDS.has(normalizeText(text));
 }
 
-export type ConsentSource = "manual" | "csv_import" | "customer_stop";
+/** customer_button: tapped "yes" on the consent question; customer_declined: tapped "no". */
+export type ConsentSource = "manual" | "csv_import" | "customer_stop" | "customer_button" | "customer_declined";
 
 export async function setOptIn(db: Db, contactId: string, optedIn: boolean, source: ConsentSource): Promise<{ ok: true } | { ok: false; error: string }> {
   const c = schema.contacts;

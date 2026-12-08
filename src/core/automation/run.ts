@@ -8,6 +8,7 @@ import { publishInboxEvent } from "@/core/inbox/events";
 import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
 import { parseAutomation, type Automation } from "./config";
+import { askConsentIfDue } from "./consent";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
 import type { Holiday } from "./holiday-rules";
@@ -193,6 +194,12 @@ export async function processNewInbound(db: Db, deps: RunDeps, list: NewInbound[
       if ("ai" in r && r.ai?.kind === "error") log(`AI failed: ${r.ai.error}`);
     } catch (err) {
       log("automation failed", err);
+    }
+    try {
+      const consent = await askConsentIfDue(db, {}, target);
+      if (!consent.asked && consent.reason === "send_failed") log(`consent question not sent: ${consent.error}`);
+    } catch (err) {
+      log("consent question failed", err);
     }
   }
 }

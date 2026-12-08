@@ -8,6 +8,7 @@ import { ingestContactSync } from "@/core/contacts/sync";
 import { ingestHistoryChunk } from "./history";
 import { applyTemplateStatusEvents } from "@/core/broadcast/templates";
 import { isOptOutText } from "@/core/contacts/consent";
+import { CONSENT_NO_ID, CONSENT_YES_ID } from "@/core/automation/config";
 
 // Channel-neutral ingestion: turns normalized webhook events into contacts,
 // conversations and messages. It must be fast (webhooks answer 200 quickly) and
@@ -84,6 +85,7 @@ export async function ingestEvents(db: Db, events: WebhookEvents): Promise<Inges
           if (m.direction === "inbound" && m.source === "api") {
             result.newInbound.push({ conversationId, messageExternalId: m.externalId });
             if (m.type === "text" && isOptOutText(m.text) && (await withdrawConsent(db, conversationId))) result.optedOut++;
+            if (m.replyId) await applyConsentReply(db, conversationId, m.replyId);
           }
         }
       } else if (outcome === "duplicate") result.duplicates++;
@@ -420,6 +422,18 @@ async function applyStatus(db: Db, s: StatusUpdate): Promise<number> {
     .returning({ id: schema.messages.id, conversationId: schema.messages.conversationId });
   for (const row of updated) publishInboxEvent({ type: "conversation", conversationId: row.conversationId });
   return updated.length;
+}
+
+/** The customer tapped a button of the consent question: record their answer. */
+async function applyConsentReply(db: Db, conversationId: string, replyId: string) {
+  if (replyId !== CONSENT_YES_ID && replyId !== CONSENT_NO_ID) return;
+  const [conv] = await db.select({ contactId: schema.conversations.contactId }).from(schema.conversations).where(eq(schema.conversations.id, conversationId)).limit(1);
+  if (!conv) return;
+  const yes = replyId === CONSENT_YES_ID;
+  await db
+    .update(schema.contacts)
+    .set({ optedIn: yes, optInSource: yes ? "customer_button" : "customer_declined", ...(yes ? { optedInAt: new Date() } : {}), updatedAt: new Date() })
+    .where(eq(schema.contacts.id, conv.contactId));
 }
 
 /** A customer replied with a stop word: they no longer receive broadcasts. */

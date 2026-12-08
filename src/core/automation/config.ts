@@ -28,20 +28,39 @@ export const aiConfig = z.object({
   maxRepliesPerHour: z.number().int().min(1).max(60).default(6),
 });
 
+export const DEFAULT_CONSENT_TEXT = "আমাদের নতুন কোর্স, ভর্তি ও অফারের খবর WhatsApp-এ পেতে চান?";
+export const DEFAULT_CONSENT_YES = "হ্যাঁ, পেতে চাই";
+export const DEFAULT_CONSENT_NO = "না, ধন্যবাদ";
+
+/** Button ids of the consent question; a tap comes back as an interactive reply with this id. */
+export const CONSENT_YES_ID = "consent_yes";
+export const CONSENT_NO_ID = "consent_no";
+
+/** Meta: a reply button title is at most 20 characters. */
+const buttonTitle = z.string().trim().min(1).max(20);
+
+export const consentConfig = z.object({
+  text: text.default(DEFAULT_CONSENT_TEXT),
+  yes: buttonTitle.default(DEFAULT_CONSENT_YES),
+  no: buttonTitle.default(DEFAULT_CONSENT_NO),
+});
+
 export type WelcomeConfig = z.infer<typeof welcomeConfig>;
 export type KeywordConfig = z.infer<typeof keywordConfig>;
 export type OfficeHoursConfig = z.infer<typeof officeHoursConfig>;
 export type AiConfig = z.infer<typeof aiConfig>;
+export type ConsentConfig = z.infer<typeof consentConfig>;
 
 export type Automation =
   | { id: string; kind: "welcome"; priority: number; channelId: string | null; config: WelcomeConfig }
   | { id: string; kind: "keyword"; priority: number; channelId: string | null; config: KeywordConfig }
   | { id: string; kind: "office_hours"; priority: number; channelId: string | null; config: OfficeHoursConfig }
-  | { id: string; kind: "ai"; priority: number; channelId: string | null; config: AiConfig };
+  | { id: string; kind: "ai"; priority: number; channelId: string | null; config: AiConfig }
+  | { id: string; kind: "consent"; priority: number; channelId: string | null; config: ConsentConfig };
 
 interface Row {
   id: string;
-  kind: "welcome" | "keyword" | "office_hours" | "ai";
+  kind: "welcome" | "keyword" | "office_hours" | "ai" | "consent";
   priority: number;
   channelId: string | null;
   config: unknown;
@@ -62,6 +81,10 @@ export function parseAutomation(row: Row): Automation | null {
     case "ai": {
       const c = aiConfig.safeParse(row.config ?? {});
       return c.success ? { ...base, kind: "ai", config: c.data } : null;
+    }
+    case "consent": {
+      const c = consentConfig.safeParse(row.config ?? {});
+      return c.success ? { ...base, kind: "consent", config: c.data } : null;
     }
     case "office_hours": {
       const c = officeHoursConfig.safeParse(row.config);

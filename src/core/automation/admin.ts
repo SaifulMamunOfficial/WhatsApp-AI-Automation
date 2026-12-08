@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { botModeColumns, isBotMode } from "./bot-mode";
-import { keywordConfig, officeHoursConfig, welcomeConfig } from "./config";
+import { consentConfig, keywordConfig, officeHoursConfig, welcomeConfig } from "./config";
 
 // Admin-side changes to automation rules and the per-channel bot switch.
 
@@ -30,6 +30,17 @@ export async function saveSimpleAutomation(
   } else {
     await db.insert(a).values({ kind, name: DEFAULT_NAMES[kind], config: kind === "welcome" ? { text: clean, idleHours: 72 } : { text: clean }, enabled });
   }
+  return { ok: true };
+}
+
+/** The one-time "do you want broadcasts?" question (WhatsApp): its text, button titles and switch. */
+export async function saveConsentAutomation(db: Db, input: { text: string; yes: string; no: string; enabled: boolean }): Promise<AdminResult> {
+  const parsed = consentConfig.safeParse({ text: input.text, yes: input.yes, no: input.no });
+  if (!parsed.success) return { ok: false, error: "প্রশ্ন ১–১০০০ অক্ষর আর প্রতিটা বোতাম ১–২০ অক্ষরের হতে হবে।" };
+  const a = schema.automations;
+  const [existing] = await db.select({ id: a.id }).from(a).where(and(eq(a.kind, "consent"), isNull(a.channelId))).limit(1);
+  if (existing) await db.update(a).set({ config: parsed.data, enabled: input.enabled, updatedAt: new Date() }).where(eq(a.id, existing.id));
+  else await db.insert(a).values({ kind: "consent", name: "broadcast consent", config: parsed.data, enabled: input.enabled });
   return { ok: true };
 }
 

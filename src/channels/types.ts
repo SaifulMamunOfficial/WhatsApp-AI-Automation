@@ -36,6 +36,8 @@ export interface NormalizedMessage {
   type: string;
   /** Text, caption, or button/list reply title. Undefined for pure media. */
   text?: string;
+  /** Id of the button/list row the customer tapped (WhatsApp interactive reply or template quick-reply payload). */
+  replyId?: string;
   /** Provider timestamp. */
   timestamp: Date;
   /** Delivery state when the provider reports it with the message (history import). Defaults to "sent". */

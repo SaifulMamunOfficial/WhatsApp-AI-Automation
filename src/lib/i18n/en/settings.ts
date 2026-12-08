@@ -59,11 +59,19 @@ export const settings: Record<string, string> = {
     "New channels start with the bot off. When a person replies (phone / Page inbox / CRM), the bot stops by itself in that conversation.",
   "বন্ধ করুন": "Turn off",
   "চালু করুন": "Turn on",
+  // Broadcast consent question
+  "Broadcast-এর সম্মতি চাওয়া": "Ask for broadcast consent",
+  "WhatsApp-এ গ্রাহক প্রথম মেসেজ দিলে একবার দুটো বোতামসহ এই প্রশ্ন যায়। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।": "When a customer first messages on WhatsApp, this question goes once with two buttons. “Yes” adds them to the broadcast list, “No” keeps them out; they are never asked again. It works even with the bot off, and costs nothing.",
+  "প্রশ্ন": "Question",
+  "“হ্যাঁ” বোতাম (সর্বোচ্চ ২০ অক্ষর)": "“Yes” button (max 20 characters)",
+  "“না” বোতাম (সর্বোচ্চ ২০ অক্ষর)": "“No” button (max 20 characters)",
   "স্বাগত মেসেজ": "Welcome message",
   "নতুন গ্রাহকের প্রথম মেসেজে, বা অনেকদিন পর ফিরে এলে (৭২ ঘণ্টা)।": "Sent on a new customer's first message, or when they return after a long time (72 hours).",
   "অফিস সময়ের বাইরে": "Outside office hours",
   "অফিস সময়: {open}–{close} ({tz})। এর বাইরে এই মেসেজ যায় (১২ ঘণ্টায় একবার)।": "Office hours: {open}–{close} ({tz}). Outside them this message is sent (at most once every 12 hours).",
   "চালু": "On",
+  // On/off state (plain "বন্ধ" means a closed conversation in the inbox)
+  "বন্ধ আছে": "Off",
   "Keyword উত্তর": "Keyword replies",
   "গ্রাহকের মেসেজে keyword থাকলে এই উত্তর যায় (বাংলা ও ইংরেজি সংখ্যা সমান ধরা হয়: ১ = 1)। মেনুর জন্য একটা নিয়মে keyword menu, মেনু দিয়ে অপশনের তালিকা লিখুন।":
     "When a customer's message contains a keyword, this reply is sent (Bangla and English digits are treated the same: ১ = 1). For a menu, make one rule with the keywords menu, মেনু and list the options in the reply.",

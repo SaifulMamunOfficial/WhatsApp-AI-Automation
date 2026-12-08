@@ -32,6 +32,8 @@ export const contacts = pgTable(
     optedInAt: timestamp("opted_in_at", { withTimezone: true }),
     // How consent was obtained/changed: "manual", "csv_import", "customer_stop", ...
     optInSource: text("opt_in_source"),
+    // WhatsApp: when the customer was asked (once) whether they want broadcasts. Null = never asked.
+    consentAskedAt: timestamp("consent_asked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

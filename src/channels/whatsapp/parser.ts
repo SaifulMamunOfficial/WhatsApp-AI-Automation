@@ -48,6 +48,15 @@ function extractText(msg: Obj): string | undefined {
   }
 }
 
+/** Id of a tapped reply button / list row, or a template quick-reply button's payload. */
+function extractReplyId(msg: Obj): string | undefined {
+  if (isObj(msg.interactive)) {
+    const reply = isObj(msg.interactive.button_reply) ? msg.interactive.button_reply : msg.interactive.list_reply;
+    return isObj(reply) ? str(reply.id) : undefined;
+  }
+  return isObj(msg.button) ? str(msg.button.payload) : undefined;
+}
+
 const MEDIA_TYPES: ReadonlySet<string> = new Set(["image", "audio", "video", "document", "sticker"]);
 
 /** The Cloud API media id (and type/file name) of a media message, or undefined. */
@@ -263,6 +272,7 @@ function parseInbound(value: Obj, channelExternalId: string, out: WebhookEvents)
       source: "api",
       type,
       text: shared ? `+${shared}` : extractText(m),
+      replyId: extractReplyId(m),
       media: extractMedia(m),
       timestamp: toDate(m.timestamp),
       raw: m,
