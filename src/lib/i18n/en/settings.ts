@@ -3,6 +3,8 @@ export const settings: Record<string, string> = {
   // automation page
   "bot গ্রাহকের মেসেজে কখন কী উত্তর দেবে, এখানে ঠিক করুন।": "Decide when and what the bot replies to customer messages.",
   "উত্তরের ক্রম": "Order of replies",
+  "কীভাবে কাজ করে?": "How it works",
+  "গ্রাহক যেমন দেখবেন": "What the customer sees",
   "bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot নিজে থেকেই থেমে যায়।": "The bot sends one reply per message; if a rule higher up matches, the ones below it are skipped. When a person replies, the bot stops by itself in that conversation.",
   "Keyword": "Keyword",
   "AI": "AI",
