@@ -21,6 +21,8 @@ export const orders: Record<string, string> = {
   "অর্ডার খুঁজুন": "Search orders",
   "নম্বর, শিরোনাম, গ্রাহক বা ফোন": "Number, title, customer or phone",
   "চলমান (অপেক্ষায় + চলছে)": "Open (pending + in progress)",
+  "চলমান": "Open",
+  "টাকা": "Taka",
   "ধরন": "Type",
   "সব ধরন": "All types",
   "তৈরি: শুরুর তারিখ": "Created: from date",

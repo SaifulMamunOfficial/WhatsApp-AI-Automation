@@ -29,8 +29,8 @@ function useSwitch() {
   return { locale, pending, choose };
 }
 
-/** Segmented control: English | বাংলা. */
-export function LanguageSwitch({ className }: { className?: string }) {
+/** Segmented control: English | বাংলা (compact: EN | বাং). */
+export function LanguageSwitch({ className, compact }: { className?: string; compact?: boolean }) {
   const { locale, pending, choose } = useSwitch();
   return (
     <div role="group" aria-label="Language / ভাষা" className={cn("flex rounded-xl bg-surface-2 p-1", pending && "opacity-70", className)}>
@@ -41,12 +41,15 @@ export function LanguageSwitch({ className }: { className?: string }) {
           lang={o.value}
           onClick={() => choose(o.value)}
           aria-pressed={locale === o.value}
+          aria-label={compact ? o.label : undefined}
+          title={compact ? o.label : undefined}
           className={cn(
-            "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-all duration-200",
+            "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-all duration-200",
+            compact ? "px-2" : "px-3",
             locale === o.value ? "bg-surface text-brand shadow-card" : "text-muted hover:text-fg",
           )}
         >
-          {o.label}
+          {compact ? o.short : o.label}
         </button>
       ))}
     </div>

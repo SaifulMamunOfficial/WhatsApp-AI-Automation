@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, Info, MessageCircle, MessagesSquare, XCircle, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageCircle, MessagesSquare, XCircle, Zap } from "lucide-react";
 
 // Shared UI kit ("Soft UI Evolution"). Pages compose these instead of repeating Tailwind
 // strings, so the whole app changes from one place. Server components unless noted.
@@ -79,19 +79,25 @@ export function Card({ className, ...props }: ComponentProps<"div">) {
 
 export function PageHeader({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: { href: string; label: string } }) {
   return (
-    <header className="space-y-1.5">
-      {back && (
-        <Link href={back.href} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-muted transition-colors hover:text-brand">
-          ← {back.label}
-        </Link>
-      )}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-          {description && <p className="max-w-prose text-[15px] text-muted">{description}</p>}
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className={cn("min-w-0 flex-1", back ? "space-y-1.5" : "space-y-1")}>
+        {/* The back button sits on the title's line, like an app bar; the description runs full width below. */}
+        <div className="flex items-center gap-2.5">
+          {back && (
+            <Link
+              href={back.href}
+              aria-label={back.label}
+              title={back.label}
+              className="-ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-fg transition-colors hover:bg-surface-2 hover:text-brand"
+            >
+              <ArrowLeft aria-hidden className="size-[22px]" strokeWidth={2.25} />
+            </Link>
+          )}
+          <h1 className={cn("min-w-0 font-bold tracking-tight", back ? "text-xl leading-tight sm:text-2xl" : "text-2xl")}>{title}</h1>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {description && <p className={cn("max-w-prose text-muted", back ? "text-sm sm:text-[15px]" : "text-[15px]")}>{description}</p>}
       </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }

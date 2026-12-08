@@ -146,10 +146,31 @@ async function Content({ searchParams }: { searchParams: SP }) {
   }
 
   return (
-    <PageShell>
+    <PageShell className="space-y-4 px-3 py-4 sm:space-y-6 sm:px-8 sm:py-8">
       <PageHeader title={t("অর্ডারসমূহ")} description={t("গ্রাহকের অর্ডার, অ্যাপয়েন্টমেন্ট ও অভিযোগ এক জায়গায়: কে নিয়েছে, কী অবস্থা, কত টাকা।")} />
 
-      <section aria-label={t("মূল সংখ্যা")} className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* Phones: the same numbers in one compact card instead of five tall ones. */}
+      <Card role="region" aria-label={t("মূল সংখ্যা")} className="overflow-hidden lg:hidden">
+        <dl className="grid grid-cols-4 divide-x divide-border">
+          {[
+            { label: t("মোট"), value: stats.total, tone: "" },
+            { label: t("অপেক্ষায়"), value: stats.pending, tone: stats.pending > 0 ? "text-warning" : "" },
+            { label: t("চলছে"), value: stats.inProgress, tone: "" },
+            { label: t("সমাধান"), value: stats.resolved, tone: "text-success" },
+          ].map((x) => (
+            <div key={x.label} className="flex flex-col-reverse px-1 py-3 text-center">
+              <dt className="mt-1.5 truncate text-[11px] font-medium text-muted">{x.label}</dt>
+              <dd className={`text-xl font-bold tabular-nums leading-none ${x.tone}`}>{num(x.value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex items-center gap-2.5 border-t border-border bg-surface-2/50 px-3.5 py-2.5 text-sm">
+          <Wallet aria-hidden className="size-4 shrink-0 text-brand" />
+          <span className="min-w-0 flex-1 truncate text-muted">{t("এই মাসের অর্ডার (টাকা)")}</span>
+          <span className="shrink-0 font-bold tabular-nums">{taka(num(stats.monthAmount))}</span>
+        </div>
+      </Card>
+      <section aria-label={t("মূল সংখ্যা")} className="hidden gap-3 lg:grid lg:grid-cols-5">
         <StatCard icon={<ClipboardList className="size-5" />} label={t("মোট")} value={num(stats.total)} />
         <StatCard icon={<Hourglass className="size-5" />} label={t("অপেক্ষায়")} value={num(stats.pending)} tone={stats.pending > 0 ? "warning" : undefined} />
         <StatCard icon={<Loader className="size-5" />} label={t("চলছে")} value={num(stats.inProgress)} />
@@ -167,15 +188,27 @@ async function Content({ searchParams }: { searchParams: SP }) {
           </div>
           <ul className="divide-y divide-border">
             {summary.map((s) => (
-              <li key={s.userId} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+              <li key={s.userId} className="flex items-center gap-3 py-2.5 text-sm">
                 <Avatar name={s.name} size="sm" />
-                <span className={s.active ? "min-w-0 flex-1 font-semibold" : "min-w-0 flex-1 font-semibold text-muted"}>
+                <span className={s.active ? "min-w-0 flex-1 truncate font-semibold" : "min-w-0 flex-1 truncate font-semibold text-muted"}>
                   {s.name}
                   {!s.active && <span className="ml-2 text-xs font-normal">({t("নিষ্ক্রিয়")})</span>}
                 </span>
-                <span className="text-muted">{t("খোলা")}: <b className="text-fg">{num(s.open)}</b></span>
-                <span className="text-muted">{t("সমাধান")}: <b className="text-fg">{num(s.resolved)}</b></span>
-                <span className="text-muted">{t("সমাধান হওয়া অর্ডারের টাকা")}: <b className="text-fg">{taka(num(s.resolvedAmount))}</b></span>
+                {/* Three small columns: open, resolved, and the money from resolved orders. */}
+                <dl className="grid shrink-0 grid-cols-[3rem_3.5rem_auto] gap-x-3 text-right">
+                  <div className="flex flex-col-reverse">
+                    <dt className="text-[11px] text-muted">{t("খোলা")}</dt>
+                    <dd className="font-bold tabular-nums">{num(s.open)}</dd>
+                  </div>
+                  <div className="flex flex-col-reverse">
+                    <dt className="text-[11px] text-muted">{t("সমাধান")}</dt>
+                    <dd className="font-bold tabular-nums text-success">{num(s.resolved)}</dd>
+                  </div>
+                  <div title={t("সমাধান হওয়া অর্ডারের টাকা")} className="flex flex-col-reverse">
+                    <dt className="text-[11px] text-muted">{t("টাকা")}</dt>
+                    <dd className="font-bold tabular-nums">{taka(num(s.resolvedAmount))}</dd>
+                  </div>
+                </dl>
               </li>
             ))}
           </ul>

@@ -47,7 +47,8 @@ export function setTheme(mode: Mode) {
 }
 
 /** Segmented control: আলো | অন্ধকার. */
-export function ThemeSwitch({ className }: { className?: string }) {
+/** Segmented control: Light | Dark (compact: icons only). */
+export function ThemeSwitch({ className, compact }: { className?: string; compact?: boolean }) {
   const mode = useTheme();
   const { t } = useI18n();
   const option = (value: Mode, label: string, Icon: typeof Sun) => (
@@ -55,13 +56,16 @@ export function ThemeSwitch({ className }: { className?: string }) {
       type="button"
       onClick={() => setTheme(value)}
       aria-pressed={mode === value}
+      aria-label={compact ? label : undefined}
+      title={compact ? label : undefined}
       className={cn(
-        "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-all duration-200",
+        "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-all duration-200",
+        compact ? "px-2" : "px-3",
         mode === value ? "bg-surface text-brand shadow-card" : "text-muted hover:text-fg",
       )}
     >
       <Icon aria-hidden className="size-4" />
-      {label}
+      {!compact && label}
     </button>
   );
   return (

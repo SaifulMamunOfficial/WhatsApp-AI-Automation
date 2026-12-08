@@ -32,7 +32,7 @@ async function Content() {
 
   return (
     <main className="mx-auto w-full max-w-5xl space-y-5 px-3 py-4 sm:space-y-6 sm:px-8 sm:py-8">
-      <PageHeader back={{ href: "/contacts", label: t("কন্টাক্ট") }} title={t("CSV থেকে কন্টাক্ট আমদানি")} description={t("একটা ফাইল থেকে একসাথে অনেক WhatsApp কন্টাক্ট যোগ করুন।")} />
+      <PageHeader title={t("CSV থেকে কন্টাক্ট আমদানি")} description={t("একটা ফাইল থেকে একসাথে অনেক WhatsApp কন্টাক্ট যোগ করুন।")} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_20rem] lg:gap-6">
         <div className="min-w-0">{wa.length === 0 ? <Card><EmptyState icon={<Info aria-hidden className="size-8" />} title={t("কোনো WhatsApp চ্যানেল নেই।")} /></Card> : <ImportForm channels={wa} />}</div>

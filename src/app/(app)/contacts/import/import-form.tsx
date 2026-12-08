@@ -71,15 +71,24 @@ export function ImportForm({ channels }: { channels: { id: string; name: string 
           ) : (
             <div
               className={cn(
-                "relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
-                drag ? "border-brand bg-brand-soft/60" : "border-border-strong bg-surface-2/50 hover:border-brand/60",
+                "relative flex items-center gap-4 rounded-2xl border-2 border-dashed px-4 py-4 transition-colors focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 sm:flex-col sm:gap-3 sm:px-6 sm:py-9 sm:text-center",
+                drag ? "border-brand bg-brand-soft/60" : "border-border bg-surface-2/40 hover:border-brand/50 hover:bg-brand-soft/30",
               )}
             >
-              <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-surface text-brand shadow-card">
-                <FileUp aria-hidden className="size-6" />
+              <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand sm:size-14">
+                <FileUp aria-hidden className="size-6 sm:size-7" />
               </span>
-              <p className="text-[15px] font-semibold">{t("CSV ফাইল বেছে নিন")}</p>
-              <p className="text-xs text-muted">{t("বা এখানে টেনে আনুন · সর্বোচ্চ ৫০০০ সারি, ২ MB")}</p>
+              <span className="min-w-0 flex-1 space-y-0.5 sm:flex-none">
+                <span className="block text-[15px] font-semibold">{t("CSV ফাইল বেছে নিন")}</span>
+                <span className="block text-xs text-muted">
+                  <span className="max-sm:hidden">{t("বা এখানে টেনে আনুন")} · </span>
+                  {t("সর্বোচ্চ ৫০০০ সারি, ২ MB")}
+                </span>
+              </span>
+              {/* Looks like a button; the invisible file input on top takes the click. */}
+              <span aria-hidden className={buttonClass("secondary", "sm", "pointer-events-none max-sm:hidden")}>
+                {t("ফাইল বাছুন")}
+              </span>
               <input
                 ref={fileRef}
                 type="file"

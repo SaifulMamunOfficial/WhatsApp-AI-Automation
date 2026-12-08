@@ -1,9 +1,9 @@
 "use client";
 
-import { ClipboardList, Plus, Search } from "lucide-react";
+import { CalendarDays, ClipboardList, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Card, EmptyState, buttonClass, cn, fieldClass } from "@/components/ui";
 import type { OrderKind, OrderPriority, OrderStatus, Role } from "@/core/orders/rules";
 import { useI18n } from "@/lib/i18n/client";
@@ -50,7 +50,7 @@ export function ordersHref(params: OrdersParams, override: Partial<OrdersParams>
   return qs ? `/orders?${qs}` : "/orders";
 }
 
-const select = cn(fieldClass, "!min-h-9 !w-auto min-w-0 !rounded-lg !py-1 !text-[13px] font-medium");
+const select = cn(fieldClass, "!min-h-10 min-w-0 !rounded-lg !py-1 !pl-2.5 !pr-1 !text-[13px] font-medium lg:!w-auto");
 
 export function OrdersView({
   params,
@@ -72,25 +72,52 @@ export function OrdersView({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<OrderDetailView | null>(null);
   const [q, setQ] = useState(params.q);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current);
+  }, []);
   const go = (o: Partial<OrdersParams>) => router.push(ordersHref(params, { o: "", ...o }));
   const filtered = params.status !== "open" || params.kind !== "" || params.assigned !== "all" || params.q !== "" || params.from !== "" || params.to !== "";
 
   return (
     <div className="space-y-4">
-      <Card className="space-y-3 p-4">
+      <Card className="space-y-2.5 p-3 sm:p-4">
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (timer.current) window.clearTimeout(timer.current);
             go({ q: q.trim() });
           }}
-          className="flex flex-wrap items-center gap-2"
+          className="flex items-center gap-2"
         >
-          <div className="relative min-w-52 flex-1">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("অর্ডার খুঁজুন")} placeholder={t("নম্বর, শিরোনাম, গ্রাহক বা ফোন")} className={cn(fieldClass, "!min-h-9 !pl-9")} />
+          <div className="relative min-w-0 flex-1">
+            <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted" />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => {
+                const v = e.target.value;
+                setQ(v);
+                // The list follows as you type (after a short pause), like the inbox.
+                if (timer.current) window.clearTimeout(timer.current);
+                timer.current = window.setTimeout(() => {
+                  if (v.trim() !== params.q) router.replace(ordersHref(params, { o: "", q: v.trim() }), { scroll: false });
+                }, 300);
+              }}
+              aria-label={t("অর্ডার খুঁজুন")}
+              placeholder={t("নম্বর, শিরোনাম, গ্রাহক বা ফোন")}
+              className={cn(fieldClass, "!pl-10")}
+            />
           </div>
+          <button type="button" onClick={() => setCreating(true)} aria-label={t("নতুন অর্ডার")} title={t("নতুন অর্ডার")} className={buttonClass("primary", "md", "shrink-0 max-sm:!px-3")}>
+            <Plus aria-hidden className="size-5 sm:size-4" />
+            <span className="max-sm:hidden">{t("নতুন অর্ডার")}</span>
+          </button>
+        </form>
+
+        <div className="grid grid-cols-3 gap-2 lg:flex lg:flex-wrap lg:items-center">
           <select aria-label={t("অবস্থা")} value={params.status} onChange={(e) => go({ status: e.target.value })} className={select}>
-            <option value="open">{t("চলমান (অপেক্ষায় + চলছে)")}</option>
+            <option value="open" title={t("চলমান (অপেক্ষায় + চলছে)")}>{t("চলমান")}</option>
             <option value="all">{t("সব অবস্থা")}</option>
             {(Object.keys(STATUS_LABEL) as OrderStatus[]).map((s) => (
               <option key={s} value={s}>{t(STATUS_LABEL[s])}</option>
@@ -110,16 +137,23 @@ export function OrdersView({
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
           </select>
-          <input type="date" aria-label={t("তৈরি: শুরুর তারিখ")} value={params.from} onChange={(e) => go({ from: e.target.value })} className={cn(select, "w-36")} />
-          <input type="date" aria-label={t("তৈরি: শেষের তারিখ")} value={params.to} onChange={(e) => go({ to: e.target.value })} className={cn(select, "w-36")} />
+          <label className="col-span-3 flex items-center gap-2 text-xs font-medium text-muted lg:col-span-1">
+            <CalendarDays aria-hidden className="size-4 shrink-0" />
+            <input type="date" aria-label={t("তৈরি: শুরুর তারিখ")} value={params.from} onChange={(e) => go({ from: e.target.value })} className={cn(select, "min-w-0 flex-1 lg:!w-36 lg:flex-none")} />
+            <span aria-hidden>–</span>
+            <input type="date" aria-label={t("তৈরি: শেষের তারিখ")} value={params.to} onChange={(e) => go({ to: e.target.value })} className={cn(select, "min-w-0 flex-1 lg:!w-36 lg:flex-none")} />
+          </label>
           {filtered && (
-            <Link href="/orders" onClick={() => setQ("")} className={buttonClass("secondary", "sm")}>{t("ফিল্টার মুছুন")}</Link>
+            <Link
+              href="/orders"
+              onClick={() => setQ("")}
+              className="col-span-3 inline-flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:text-brand lg:col-span-1"
+            >
+              <X aria-hidden className="size-4" />
+              {t("ফিল্টার মুছুন")}
+            </Link>
           )}
-          <button type="button" onClick={() => setCreating(true)} className={cn(buttonClass("primary", "md"), "ml-auto")}>
-            <Plus aria-hidden className="size-4" />
-            {t("নতুন অর্ডার")}
-          </button>
-        </form>
+        </div>
       </Card>
 
       <Card className="overflow-hidden">
@@ -134,18 +168,20 @@ export function OrdersView({
           <ul className="divide-y divide-border md:hidden">
             {rows.map((r) => (
               <li key={r.id}>
-                <Link href={ordersHref(params, { o: r.id })} className="block space-y-1.5 px-4 py-3 transition-colors hover:bg-surface-2/60">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-brand">{r.label}</span>
-                    <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_LABEL[r.status])}</Badge>
-                  </div>
-                  <p className="break-words text-sm font-medium">{r.title}</p>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                    <span>{r.customer}</span>
-                    <Badge>{t(KIND_LABEL[r.kind])}</Badge>
+                <Link href={ordersHref(params, { o: r.id })} className="block px-3.5 py-3 transition-colors hover:bg-surface-2/60">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-xs font-bold tabular-nums text-brand">{r.label}</span>
                     {r.priority === "high" && <Badge tone="danger">{t("জরুরি")}</Badge>}
-                    {r.hasTotal && <span className="font-semibold text-fg">{taka(num(r.total))}</span>}
-                    <span>{r.assignee ?? t("অনির্ধারিত")}</span>
+                    <span className="ml-auto shrink-0"><Badge tone={STATUS_TONE[r.status]}>{t(STATUS_LABEL[r.status])}</Badge></span>
+                  </div>
+                  <p className="mt-1 truncate text-[15px] font-semibold">{r.title}</p>
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                    <span className="min-w-0 truncate">{r.customer}</span>
+                    <span aria-hidden>·</span>
+                    <span className="shrink-0">{t(KIND_LABEL[r.kind])}</span>
+                    <span aria-hidden>·</span>
+                    <span className="min-w-0 truncate">{r.assignee ?? t("অনির্ধারিত")}</span>
+                    {r.hasTotal && <span className="ml-auto shrink-0 pl-2 text-sm font-bold text-fg">{taka(num(r.total))}</span>}
                   </div>
                 </Link>
               </li>

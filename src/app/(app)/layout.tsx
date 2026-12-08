@@ -11,7 +11,7 @@ import { Sidebar } from "@/components/sidebar";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar-cookie";
 import { LanguageIconButton, LanguageSwitch } from "@/components/language-switch";
 import { ThemeIconButton, ThemeSwitch } from "@/components/theme-switch";
-import { Avatar, Badge, LogoMark } from "@/components/ui";
+import { Avatar, LogoMark } from "@/components/ui";
 import { logout } from "@/core/auth/actions";
 import { requireUserAllowingPasswordChange } from "@/core/auth/dal";
 import { db } from "@/db";
@@ -55,22 +55,26 @@ async function AuthShell({ children }: { children: React.ReactNode }) {
   const ordersOpen = await openOrderCount(db);
 
   const userCard = (
-    <div className="space-y-2 border-t border-border pt-3">
-      <Link href="/settings/profile" title={t("আমার প্রোফাইল")} className="flex items-center gap-2.5 rounded-xl px-1 py-1 transition-colors hover:bg-surface-2">
-        <Avatar name={user.name} size="sm" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{user.name}</p>
-          <Badge tone={user.role === "admin" ? "brand" : "neutral"}>{user.role === "admin" ? t("অ্যাডমিন") : t("এজেন্ট")}</Badge>
-        </div>
-      </Link>
-      <LanguageSwitch />
-      <ThemeSwitch />
-      <form action={logout}>
-        <button type="submit" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted transition-colors hover:bg-danger-soft hover:text-danger">
-          <LogOut aria-hidden className="size-[18px]" />
-          {t("লগআউট")}
-        </button>
-      </form>
+    <div className="space-y-2.5 border-t border-border pt-3">
+      {/* Who is signed in (opens the profile), with log out at the row's end. */}
+      <div className="flex items-center gap-1 rounded-2xl bg-surface-2 p-1.5">
+        <Link href="/settings/profile" title={t("আমার প্রোফাইল")} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl p-1 transition-colors hover:bg-surface">
+          <Avatar name={user.name} size="sm" />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-semibold">{user.name}</span>
+            <span className="block text-xs text-muted">{user.role === "admin" ? t("অ্যাডমিন") : t("এজেন্ট")}</span>
+          </span>
+        </Link>
+        <form action={logout}>
+          <button type="submit" aria-label={t("লগআউট")} title={t("লগআউট")} className="inline-flex size-10 items-center justify-center rounded-xl text-muted transition-colors hover:bg-danger-soft hover:text-danger">
+            <LogOut aria-hidden className="size-[18px]" />
+          </button>
+        </form>
+      </div>
+      <div className="flex gap-2">
+        <LanguageSwitch compact className="flex-1" />
+        <ThemeSwitch compact className="flex-1" />
+      </div>
     </div>
   );
 

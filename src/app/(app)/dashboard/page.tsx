@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertTriangle, Bot, Inbox, MailOpen, MessageCircle, Users } from "lucide-react";
+import { AlertTriangle, Bot, Inbox, MailOpen, MessageCircle, Users, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireUser } from "@/core/auth/dal";
 import { STATUS_LABEL } from "../broadcasts/page";
 import { getDashboardStats, type DayPoint } from "@/core/dashboard/queries";
 import { db } from "@/db";
-import { Alert, Badge, Card, ChannelBadge, PageHeader, cn } from "@/components/ui";
+import { Alert, Card, PageHeader, cn } from "@/components/ui";
 import { formatListTime } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
@@ -141,17 +141,40 @@ async function Content() {
           {s.channels.length === 0 ? (
             <p className="text-sm text-muted">{t("কোনো চ্যানেল নেই।")}</p>
           ) : (
-            <ul className="divide-y divide-border">
-              {s.channels.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 first:pt-0 last:pb-0">
-                  <ChannelBadge type={c.type} />
-                  <span className="min-w-0 basis-full truncate font-semibold sm:basis-0 sm:flex-1">{c.name}</span>
-                  {c.isTest && <Badge>{t("টেস্ট")}</Badge>}
-                  <Badge tone={c.status === "active" ? "success" : "warning"}>{c.status === "active" ? t("সচল") : c.status === "pending" ? t("অপেক্ষায়") : t("বিচ্ছিন্ন")}</Badge>
-                  <span className="inline-flex items-center gap-1 text-sm text-muted"><Bot aria-hidden className="size-4" />{!c.botEnabled ? t("bot বন্ধ") : c.botAfterHoursOnly ? t("bot: শুধু অফিস বন্ধে") : t("bot চালু")}</span>
-                  <span className="text-sm text-muted">{t("খোলা {n}", { n: num(c.open) })}</span>
-                </li>
-              ))}
+            <ul className="-mx-2 space-y-1">
+              {s.channels.map((c) => {
+                const wa = c.type === "whatsapp";
+                const Icon = wa ? MessageCircle : Zap;
+                const active = c.status === "active";
+                const bot = !c.botEnabled ? t("bot বন্ধ") : c.botAfterHoursOnly ? t("bot: শুধু অফিস বন্ধে") : t("bot চালু");
+                return (
+                  <li key={c.id}>
+                    {/* One row per channel: what it is, whether it works, and how many chats wait in it. */}
+                    <Link href={`/inbox?channel=${c.type}`} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-surface-2">
+                      <span aria-hidden className={cn("inline-flex size-11 shrink-0 items-center justify-center rounded-xl", wa ? "bg-whatsapp-soft text-whatsapp" : "bg-messenger-soft text-messenger")}>
+                        <Icon className="size-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-semibold">{c.name}</span>
+                          {c.isTest && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{t("টেস্ট")}</span>}
+                        </span>
+                        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", active ? "bg-success" : "bg-warning")} />
+                          <span className={cn("shrink-0 font-medium", active ? "text-success" : "text-warning")}>{active ? t("সচল") : c.status === "pending" ? t("অপেক্ষায়") : t("বিচ্ছিন্ন")}</span>
+                          <span aria-hidden>·</span>
+                          <Bot aria-hidden className="size-3.5 shrink-0" />
+                          <span className="truncate">{bot}</span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-lg font-bold leading-none tabular-nums">{num(c.open)}</span>
+                        <span className="mt-1 block text-[11px] text-muted">{t("খোলা")}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
