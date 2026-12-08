@@ -4,6 +4,7 @@ import { z } from "zod";
 import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from "@/lib/password";
+import { deleteAllPasskeys } from "./passkeys";
 import type { Role } from "./roles";
 
 // Admin-side team management and the signed-in person's own profile. Pure database logic (no
@@ -105,6 +106,8 @@ export async function resetMemberPassword(db: Db, actorId: string, targetId: str
   const temporaryPassword = given || generatePassword();
   await db.update(u).set({ passwordHash: await hashPassword(temporaryPassword), mustChangePassword: true }).where(eq(u.id, targetId));
   await endSessions(db, targetId);
+  // A reset means the person lost access or the account may be compromised: their passkeys go too.
+  await deleteAllPasskeys(db, targetId);
   return { ok: true, temporaryPassword };
 }
 

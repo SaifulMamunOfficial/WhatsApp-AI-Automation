@@ -51,6 +51,7 @@
 - `/api/webhooks/*` proxy-র বাইরে (সই দিয়ে যাচাই হবে)।
 - **সার্চ ইঞ্জিন থেকে লুকানো (২০২৬-১২-০৮)**: `next.config.ts`-এর `headers()` সব URL-এ `X-Robots-Tag: noindex, nofollow, …` দেয়, আর root layout-এর `metadata.robots` noindex। robots.txt-এ crawl **বন্ধ করবে না**: বন্ধ করলে Google noindex দেখতে পায় না, পুরনো ফল থেকে যায়। robots.txt এখন Cloudflare-এর managed ফাইল, অ্যাপের নয়।
 - লগইনে ব্যর্থ চেষ্টার সীমা (ইমেইল+IP প্রতি ১৫ মিনিটে ৫ বার), in-memory; একাধিক instance চালালে DB-তে সরাতে হবে।
+- **আঙুলের ছাপ / passkey লগইন (২০২৬-১২-০৮, migration `0017`)**: WebAuthn, `@simplewebauthn/server` + `browser`। কোড `src/core/auth/passkeys.ts` (বিশুদ্ধ DB+যাচাই) ও `passkey-actions.ts`; টেবিল `passkeys` (শুধু public key) ও `auth_challenges` (এককালীন, ৫ মিনিট; ব্রাউজারে শুধু httpOnly cookie-তে র‍্যান্ডম id, DB-তে তার হ্যাশ)। rpID/origin `APP_URL` থেকে, তাই **`APP_URL` live-এ `https://crm.saimum.org` হতেই হবে**, নইলে passkey কাজ করবে না। ডিভাইস যোগ শুধু লগইন-করা মানুষ প্রোফাইল পাতা থেকে (সর্বোচ্চ ১০টি), user verification বাধ্যতামূলক, discoverable (ইমেইল লাগে না)। নিষ্ক্রিয় ইউজার ঢুকতে পারে না; অ্যাডমিন পাসওয়ার্ড রিসেট করলে সব passkey মোছে। ব্যর্থ চেষ্টা IP-প্রতি একই limiter-এ। `tests/passkeys.test.ts`-এ সফটওয়্যার authenticator দিয়ে আসল সই-যাচাই; **আসল ফোন/ল্যাপটপের আঙুলের ছাপে এখনো পরীক্ষা হয়নি।**
 
 ## আর্কিটেকচার — চ্যানেল-নিরপেক্ষ
 

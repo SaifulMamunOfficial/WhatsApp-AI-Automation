@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/core/auth/session";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getT } from "@/lib/i18n/server";
 import { LoginForm } from "./login-form";
+import { PasskeyLogin } from "./passkey-login";
 
 export const metadata = { title: "Sign in — Saimum CRM" };
 
@@ -58,6 +59,9 @@ async function LoginContent() {
                 <p className="text-[15px] text-muted">{t("কাজ শুরু করতে আপনার অ্যাকাউন্টে লগইন করুন।")}</p>
               </div>
               <LoginForm />
+              <div className="mt-5">
+                <PasskeyLogin />
+              </div>
             </div>
           </div>
         </div>
