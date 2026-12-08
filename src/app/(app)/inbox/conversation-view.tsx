@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertCircle, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
+import { AlertCircle, Ban, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
 import { Alert, Avatar, Badge, buttonClass, cn } from "@/components/ui";
 import { StageSelector } from "./stage-selector";
 import { TransferDialog } from "./transfer-dialog";
@@ -29,6 +29,8 @@ import type { InboxParams } from "./page";
 
 type Message = ConversationDetail["messages"][number];
 type Note = ConversationDetail["notes"][number];
+/** What a quote block needs of the quoted message. */
+type Quoted = Pick<Message, "externalId" | "direction" | "type" | "body" | "deletedAt">;
 
 export const TYPE_LABEL: Record<string, string> = {
   image: "ছবি",
@@ -44,6 +46,12 @@ export const TYPE_LABEL: Record<string, string> = {
   media_placeholder: "মিডিয়া",
   unsupported: "অসমর্থিত মেসেজ",
 };
+
+/** The quoted message's text, or the kind of file it is. */
+function quotePreview(q: Quoted, t: TFn): string {
+  if (q.deletedAt) return t("মেসেজটি মুছে ফেলা হয়েছে");
+  return (q.body ?? t(TYPE_LABEL[q.type] ?? q.type)).slice(0, 300);
+}
 
 function senderLabel(m: Message, t: TFn, botName: string): string | null {
   if (m.direction === "inbound") return null;
@@ -69,9 +77,10 @@ type Reactions = { inbound?: string; outbound?: string };
  * Turns the raw thread into what is drawn: reaction rows are folded into the message they react to,
  * internal notes are slotted in by time, and the reply each message quotes is looked up.
  */
-function buildTimeline(messages: Message[], notes: Note[]) {
+function buildTimeline(messages: Message[], notes: Note[], quotedOlder: Quoted[]) {
   const reactions = new Map<string, Reactions>();
-  const byExternalId = new Map<string, Message>();
+  const byExternalId = new Map<string, Quoted>();
+  for (const q of quotedOlder) if (q.externalId) byExternalId.set(q.externalId, q);
   const shown: Message[] = [];
   for (const m of messages) {
     if (m.type === "reaction") {
@@ -82,6 +91,8 @@ function buildTimeline(messages: Message[], notes: Note[]) {
       continue;
     }
     if (m.externalId) byExternalId.set(m.externalId, m);
+    // Edits/deletions stored as messages of their own before they were applied in place (old rows).
+    if (m.type === "edit" || m.type === "revoke") continue;
     shown.push(m);
   }
   type Item = { kind: "message"; at: Date; m: Message } | { kind: "note"; at: Date; n: Note };
@@ -153,7 +164,9 @@ function Bubble({
   first,
   reactions,
   quoted,
-  reactIn,
+  actIn,
+  canReact,
+  canReply,
   botName,
 }: {
   m: Message;
@@ -164,16 +177,23 @@ function Bubble({
   num: (n: number) => string;
   first: boolean;
   reactions?: Reactions;
-  quoted?: Message | null;
-  /** The conversation id when staff may react to this message (WhatsApp, reply window open). */
-  reactIn?: string;
+  quoted?: Quoted | null;
+  /** The conversation id, when staff may act on its messages (react / reply). */
+  actIn?: string;
+  /** Emoji reactions (WhatsApp, reply window open). */
+  canReact?: boolean;
+  /** Quoting a message in a reply (any channel, reply window open). */
+  canReply?: boolean;
 }) {
   const out = m.direction === "outbound";
-  const canReact = !!reactIn && !!m.externalId && m.status !== "pending" && m.status !== "failed";
+  const deleted = !!m.deletedAt;
+  // Only a message the provider accepted has an id to react to or quote.
+  const actable = !!actIn && !!m.externalId && m.status !== "pending" && m.status !== "failed";
+  const canAct = actable && !deleted && (!!canReact || !!canReply);
   const width = "max-w-[85%] sm:max-w-[70%] lg:max-w-[62%]";
   const label = first ? senderLabel(m, t, botName) : null;
   // The type chip only when there is no file to show (history, unsupported, or a type we do not fetch).
-  const media = m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
+  const media = !deleted && m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
   const status = { ...STATUS[m.status], label: t(STATUS[m.status].label) };
   const StatusIcon = status.icon;
   const emojis = [reactions?.inbound, reactions?.outbound].filter((e): e is string => !!e);
@@ -181,6 +201,11 @@ function Bubble({
 
   const meta = (
     <span className={cn("inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none", out ? "text-bubble-out-muted" : "text-muted")}>
+      {m.editedAt && !deleted && (
+        <span title={t("সম্পাদিত") + ": " + formatFull(m.editedAt, intl)} className="italic">
+          {t("সম্পাদিত")}
+        </span>
+      )}
       <time dateTime={m.sentAt.toISOString()} title={formatFull(m.sentAt, intl)}>{formatClock(m.sentAt, intl)}</time>
       {out && (
         <span title={status.label} className="inline-flex">
@@ -198,7 +223,7 @@ function Bubble({
           <div
             className={cn(
               "relative rounded-lg px-2.5 pb-1.5 pt-1.5 text-[15px] leading-normal shadow-[0_1px_0.5px_rgb(0_0_0/0.13)]",
-              canReact ? "max-w-full" : width,
+              canAct ? "max-w-full" : width,
               out ? "bg-bubble-out text-bubble-out-fg" : "bg-surface text-fg",
               first && (out ? "rounded-tr-none" : "rounded-tl-none"),
               m.status === "failed" && "ring-1 ring-danger",
@@ -214,22 +239,28 @@ function Bubble({
               >
                 <span className="block text-xs font-semibold text-brand">{quoted ? (quoted.direction === "inbound" ? t("গ্রাহক") : t("আমরা")) : t("পুরনো মেসেজ")}</span>
                 <span className="line-clamp-2 break-words opacity-80">
-                  {quoted ? (quoted.body ?? t(TYPE_LABEL[quoted.type] ?? quoted.type)) : t("যে মেসেজের উত্তর, সেটা এখানে লোড হয়নি।")}
+                  {quoted ? quotePreview(quoted, t) : t("যে মেসেজের উত্তর, সেটা এখানে লোড হয়নি।")}
                 </span>
               </a>
             )}
 
             {media && <div className="mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs">{media}</div>}
-            <Attachment m={m} t={t} num={num} />
+            {!deleted && <Attachment m={m} t={t} num={num} />}
 
-            {m.body ? (
+            {deleted ? (
+              // The sender deleted it (as in WhatsApp, its content is no longer shown).
+              <p className={cn("inline-flex items-center gap-1.5 pr-14 italic", out ? "text-bubble-out-muted" : "text-muted")}>
+                <Ban aria-hidden className="size-4 shrink-0" />
+                {out ? t("মেসেজটি মুছে ফেলা হয়েছে") : t("গ্রাহক মেসেজটি মুছে দিয়েছেন")}
+              </p>
+            ) : m.body ? (
               // The time sits in the last line's corner, WhatsApp style: an invisible spacer reserves its room.
               <p className="whitespace-pre-wrap break-words">
                 {m.body}
-                <span aria-hidden className={cn("inline-block", out ? "w-[4.25rem]" : "w-12")} />
+                <span aria-hidden className={cn("inline-block", out ? (m.editedAt ? "w-[7.75rem]" : "w-[4.25rem]") : m.editedAt ? "w-[6.5rem]" : "w-12")} />
               </p>
             ) : null}
-            <div className={cn(m.body ? "absolute bottom-1.5 right-2.5" : "flex justify-end")}>{meta}</div>
+            <div className={cn(m.body || deleted ? "absolute bottom-1.5 right-2.5" : "flex justify-end")}>{meta}</div>
             {m.status === "failed" && m.error && <div className="mt-1 text-xs font-medium text-danger">⚠ {t(m.error)}</div>}
 
             {emojis.length > 0 && (
@@ -249,8 +280,16 @@ function Bubble({
             )}
           </div>
         );
-        return canReact ? (
-          <Reactable conversationId={reactIn!} messageId={m.id} mine={reactions?.outbound ?? ""} out={out} className={width}>
+        return canAct ? (
+          <Reactable
+            conversationId={actIn!}
+            messageId={m.id}
+            mine={reactions?.outbound ?? ""}
+            out={out}
+            canReact={!!canReact}
+            reply={canReply ? { who: out ? t("আমরা") : t("গ্রাহক"), preview: quotePreview(m, t) } : undefined}
+            className={width}
+          >
             {bubble}
           </Reactable>
         ) : (
@@ -313,7 +352,7 @@ export async function ConversationView({
 }) {
   const { t, num, intl } = await getT();
   const botName = await getBotName(db);
-  const { conversation: c, messages, notes, contactTags } = detail;
+  const { conversation: c, messages, quotedOlder, notes, contactTags } = detail;
   const name = c.contactName ?? c.identityDisplayName ?? c.identityExternalId;
   const win = replyWindow(c.channelType, c.lastCustomerMessageAt, { sender: "human" });
   const closed = c.status === "closed";
@@ -322,7 +361,9 @@ export async function ConversationView({
   const stickers = c.channelType === "whatsapp" && win.mode === "open" ? await recentStickers(db) : undefined;
   // Reacting to a message is a WhatsApp message too: same channel and window rules.
   const canReact = c.channelType === "whatsapp" && win.mode === "open";
-  const { items, reactions, byExternalId } = buildTimeline(messages, notes);
+  // Quoting a message in a reply: whenever a reply can be sent at all.
+  const canReply = win.mode !== "closed";
+  const { items, reactions, byExternalId } = buildTimeline(messages, notes, quotedOlder);
   const lastMessage = messages.at(-1);
 
   // Agents may only pick themselves; admins may pick anyone.
@@ -429,7 +470,9 @@ export async function ConversationView({
                 first={first}
                 reactions={m.externalId ? reactions.get(m.externalId) : undefined}
                 quoted={m.quotedId ? (byExternalId.get(m.quotedId) ?? null) : undefined}
-                reactIn={canReact ? c.id : undefined}
+                actIn={c.id}
+                canReact={canReact}
+                canReply={canReply && m.type !== "reaction"}
               />
             </div>
           );

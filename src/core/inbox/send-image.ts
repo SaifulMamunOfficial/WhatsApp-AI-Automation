@@ -8,7 +8,7 @@ import type { OutgoingMediaMime } from "@/channels/types";
 import { publishInboxEvent } from "./events";
 import type { Db } from "./ingest";
 import { replyWindow } from "./window";
-import type { SendDeps } from "./send";
+import { findReplyTarget, REPLY_TARGET_MISSING, type SendDeps } from "./send";
 
 // Staff send a picture to a customer from the inbox. Same rules as a text reply (the channel's
 // reply window, HUMAN_AGENT only for a real person) plus limits on the file itself.
@@ -48,7 +48,7 @@ export function validateImage(file: ImageFile): string | null {
 export async function sendImageReply(
   db: Db,
   deps: SendImageDeps,
-  input: { conversationId: string; userId: string; file: ImageFile; caption?: string },
+  input: { conversationId: string; userId: string; file: ImageFile; caption?: string; replyToMessageId?: string },
 ): Promise<SendImageResult> {
   const problem = validateImage(input.file);
   if (problem) return { ok: false, error: problem };
@@ -61,6 +61,7 @@ export async function sendImageReply(
     file: { bytes: input.file.bytes, mimeType: mime, fileName: input.file.fileName },
     store: () => saveMedia(input.file.bytes, TYPES[mime], deps.dir),
     caption,
+    replyToMessageId: input.replyToMessageId,
   });
 }
 
@@ -190,6 +191,8 @@ async function sendMedia(
     /** Puts the file in our storage (or names the copy already there) and returns its key. */
     store: () => Promise<string>;
     caption: string;
+    /** Our row id of a message in this conversation to quote (staff only). */
+    replyToMessageId?: string;
   },
 ): Promise<SendImageResult> {
   const fail = (error: string) => ({ ok: false as const, error });
@@ -222,6 +225,8 @@ async function sendMedia(
     );
   }
   const humanAgent = window.mode === "human_agent_only";
+  const replyToExternalId = input.replyToMessageId ? await findReplyTarget(db, conversation.id, input.replyToMessageId) : null;
+  if (input.replyToMessageId && !replyToExternalId) return fail(REPLY_TARGET_MISSING);
   const type = file.mimeType === "image/webp" ? "sticker" : file.mimeType.startsWith("video/") ? "video" : file.mimeType.startsWith("audio/") ? "audio" : "image";
 
   // Keep our own copy first (the inbox shows it from there), then record as pending, then send.
@@ -241,6 +246,7 @@ async function sendMedia(
       sentByUserId: human?.userId ?? null,
       sentByBot: !human,
       sentAt: now,
+      replyToExternalId,
     })
     .returning({ id: schema.messages.id });
   await db.insert(schema.messageMedia).values({
@@ -265,6 +271,7 @@ async function sendMedia(
       fileName: file.fileName,
       caption: shownCaption || undefined,
       humanAgent,
+      ...(replyToExternalId ? { replyToExternalId } : {}),
     }));
   } catch (err) {
     const message = err instanceof Error ? err.message : "পাঠানো যায়নি।";
@@ -278,7 +285,7 @@ async function sendMedia(
   let messageId = pending.id;
   if (existing) {
     await db.delete(schema.messages).where(eq(schema.messages.id, pending.id)); // its media row goes with it (cascade)
-    await db.update(schema.messages).set({ source: "api", sentByUserId: human?.userId ?? null, sentByBot: !human, status: "sent" }).where(eq(schema.messages.id, existing.id));
+    await db.update(schema.messages).set({ source: "api", sentByUserId: human?.userId ?? null, sentByBot: !human, status: "sent", replyToExternalId }).where(eq(schema.messages.id, existing.id));
     messageId = existing.id;
   } else {
     await db.update(schema.messages).set({ externalId, status: "sent" }).where(eq(schema.messages.id, pending.id));

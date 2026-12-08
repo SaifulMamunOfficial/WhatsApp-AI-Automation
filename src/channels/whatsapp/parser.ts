@@ -3,6 +3,7 @@ import type {
   HistoryChunk,
   HistoryThread,
   IdentityChange,
+  MessageChange,
   NormalizedMessage,
   StatusUpdate,
   WebhookEvents,
@@ -188,6 +189,7 @@ function parseHistory(value: Obj, channelExternalId: string, out: WebhookEvents)
           source: "history",
           type,
           text: extractText(m),
+          replyToExternalId: quotedId(m),
           timestamp: toDate(m.timestamp),
           status: status ? HISTORY_STATUS[status] : undefined,
           raw: m,
@@ -252,6 +254,13 @@ function parseInbound(value: Obj, channelExternalId: string, out: WebhookEvents)
       continue;
     }
 
+    // An edit or deletion of an earlier message: changes that message, is not a new one.
+    if (type === "edit" || type === "revoke") {
+      const change = parseChange(m, channelExternalId);
+      if (change) (out.changes ??= []).push(change);
+      continue;
+    }
+
     // Phone number when available; business-scoped user id when the user hides their number.
     const from = str(m.from) ?? str(m.from_user_id);
     if (!id || !from || !type) continue;
@@ -277,6 +286,7 @@ function parseInbound(value: Obj, channelExternalId: string, out: WebhookEvents)
       type,
       text: shared ? `+${shared}` : extractText(m),
       replyId: extractReplyId(m),
+      replyToExternalId: quotedId(m),
       media: extractMedia(m),
       timestamp: toDate(m.timestamp),
       raw: m,
@@ -348,6 +358,12 @@ function parseEchoes(value: Obj, channelExternalId: string, out: WebhookEvents) 
     // `to` can be missing; fall back to the business-scoped id.
     const to = str(m.to) ?? str(m.to_user_id);
     const type = str(m.type);
+    if (type === "edit" || type === "revoke") {
+      // Assumed: Meta's docs do not say whether phone-app edits are echoed, or in what shape.
+      const change = parseChange(m, channelExternalId);
+      if (change) (out.changes ??= []).push(change);
+      continue;
+    }
     if (!id || !to || !type) continue;
 
     out.messages.push({
@@ -360,9 +376,34 @@ function parseEchoes(value: Obj, channelExternalId: string, out: WebhookEvents) 
       source: "phone_app",
       type,
       text: extractText(m),
+      replyToExternalId: quotedId(m),
       media: extractMedia(m),
       timestamp: toDate(m.timestamp),
       raw: m,
     });
   }
+}
+
+/**
+ * `type: "edit"`: `edit: { original_message_id, message: { type, text | image{caption} | … } }`;
+ * `type: "revoke"`: `revoke: { original_message_id }` (Meta webhook reference, Coexistence only).
+ */
+function parseChange(m: Obj, channelExternalId: string): MessageChange | undefined {
+  const type = str(m.type);
+  const body = type === "edit" ? m.edit : m.revoke;
+  if (!isObj(body)) return undefined;
+  const originalExternalId = str(body.original_message_id);
+  if (!originalExternalId) return undefined;
+  const base = { channelType: "whatsapp" as const, channelExternalId, originalExternalId, timestamp: toDate(m.timestamp) };
+  if (type === "revoke") return { ...base, kind: "delete" };
+  const text = isObj(body.message) ? extractText(body.message) : undefined;
+  return text === undefined ? undefined : { ...base, kind: "edit", text };
+}
+
+/**
+ * The wamid a message quotes (`context.id`, "reply to a message"). A forwarded message also carries
+ * `context` (`forwarded: true`) but without an id, so it is not a reply.
+ */
+function quotedId(m: Obj): string | undefined {
+  return isObj(m.context) ? str(m.context.id) : undefined;
 }

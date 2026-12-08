@@ -1,7 +1,7 @@
-import { and, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
-import type { IdentityChange, NormalizedMessage, StatusUpdate, WebhookEvents } from "@/channels/types";
+import type { IdentityChange, MessageChange, NormalizedMessage, StatusUpdate, WebhookEvents } from "@/channels/types";
 import { isBsuid, isWhatsAppPhone } from "@/channels/whatsapp/recipient";
 import { publishInboxEvent } from "./events";
 import { ingestContactSync } from "@/core/contacts/sync";
@@ -21,6 +21,8 @@ export interface IngestResult {
   duplicates: number;
   unknownChannel: number;
   statusesApplied: number;
+  /** Earlier messages edited or deleted by their sender. */
+  changesApplied: number;
   /** Coexistence: past messages imported from history chunks. */
   historyMessages: number;
   /** Coexistence: contacts added from the phone's address book. */
@@ -51,6 +53,7 @@ export async function ingestEvents(db: Db, events: WebhookEvents): Promise<Inges
     duplicates: 0,
     unknownChannel: 0,
     statusesApplied: 0,
+    changesApplied: 0,
     historyMessages: 0,
     contactsSynced: 0,
     templatesUpdated: 0,
@@ -93,6 +96,16 @@ export async function ingestEvents(db: Db, events: WebhookEvents): Promise<Inges
     } catch (err) {
       // Keep processing the rest of the batch, then fail the request so Meta retries.
       // Retrying is safe because ingestion is idempotent.
+      result.failed++;
+      firstError ??= err;
+    }
+  }
+
+  // After this batch's messages, so an edit that arrives together with its original finds it.
+  for (const c of events.changes ?? []) {
+    try {
+      result.changesApplied += await applyMessageChange(db, c);
+    } catch (err) {
       result.failed++;
       firstError ??= err;
     }
@@ -172,6 +185,7 @@ async function ingestMessage(
         body: m.text ?? null,
         status: "sent",
         sentAt: m.timestamp,
+        replyToExternalId: m.replyToExternalId ?? null,
         raw: m.raw ?? null,
       })
       .onConflictDoNothing({ target: schema.messages.externalId })
@@ -474,4 +488,31 @@ async function withdrawConsent(db: Db, conversationId: string): Promise<boolean>
     .where(and(eq(schema.contacts.id, conv.contactId), eq(schema.contacts.optedIn, true)))
     .returning({ id: schema.contacts.id });
   return done.length > 0;
+}
+
+/**
+ * An edit or deletion of an earlier message: changes that message in place (never a new message, no
+ * bot reply, no unread). Only the newest edit wins, so a redelivered or late older edit is ignored.
+ * A change for a message we never stored (sent before we connected) is dropped.
+ */
+async function applyMessageChange(db: Db, c: MessageChange): Promise<number> {
+  const msg = schema.messages;
+  const [row] = await db
+    .select({ id: msg.id, conversationId: msg.conversationId })
+    .from(msg)
+    .innerJoin(schema.channels, eq(schema.channels.id, msg.channelId))
+    .where(and(eq(msg.externalId, c.originalExternalId), eq(schema.channels.type, c.channelType), eq(schema.channels.externalId, c.channelExternalId)))
+    .limit(1);
+  if (!row) return 0;
+
+  const updated =
+    c.kind === "delete"
+      ? await db.update(msg).set({ deletedAt: c.timestamp }).where(and(eq(msg.id, row.id), isNull(msg.deletedAt))).returning({ id: msg.id })
+      : await db
+          .update(msg)
+          .set({ body: c.text ?? null, editedAt: c.timestamp })
+          .where(and(eq(msg.id, row.id), or(isNull(msg.editedAt), lt(msg.editedAt, c.timestamp))))
+          .returning({ id: msg.id });
+  if (updated.length) publishInboxEvent({ type: "conversation", conversationId: row.conversationId });
+  return updated.length;
 }

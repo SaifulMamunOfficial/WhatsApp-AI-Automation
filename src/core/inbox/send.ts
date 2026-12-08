@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, ne } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { decryptSecret } from "@/lib/crypto";
 import type { ChannelAdapter, ChannelType } from "@/channels/types";
@@ -14,11 +14,13 @@ export interface SendDeps {
 export type SendReplyInput = {
   conversationId: string;
   text: string;
+  /** Our row id of a message in this conversation to quote: sent as a real reply to it on the channel. */
+  replyToMessageId?: string;
 } & ({ sender: "human"; userId: string } | { sender: "bot" });
 
 export type SendReplyResult =
   | { ok: true; messageId: string }
-  | { ok: false; code: "empty" | "not_found" | "channel_not_ready" | "window_closed" | "send_failed"; error: string };
+  | { ok: false; code: "empty" | "not_found" | "channel_not_ready" | "window_closed" | "send_failed" | "reply_target"; error: string };
 
 const MAX_TEXT = 2000;
 
@@ -27,6 +29,29 @@ const WINDOW_MESSAGES = {
   template_required: "২৪ ঘণ্টা পার হয়ে গেছে। WhatsApp-এ এখন শুধু অনুমোদিত template পাঠানো যায়।",
   expired: "উত্তর দেওয়ার সময় (Messenger-এ সর্বোচ্চ ৭ দিন) শেষ।",
 } as const;
+
+export const REPLY_TARGET_MISSING = "যে মেসেজের উত্তর দিচ্ছেন, সেটা পাওয়া যায়নি।";
+
+/**
+ * The provider id (wamid / mid) of a message staff want to quote, or null when it cannot be quoted:
+ * not in this conversation, not yet accepted by the provider (no id), or a reaction (WhatsApp cannot
+ * reply to one).
+ */
+export async function findReplyTarget(db: Db, conversationId: string, messageId: string): Promise<string | null> {
+  const [target] = await db
+    .select({ externalId: schema.messages.externalId })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.id, messageId),
+        eq(schema.messages.conversationId, conversationId),
+        isNotNull(schema.messages.externalId),
+        ne(schema.messages.type, "reaction"),
+      ),
+    )
+    .limit(1);
+  return target?.externalId ?? null;
+}
 
 /**
  * Sends a text reply on the conversation's own channel and records it.
@@ -61,6 +86,11 @@ export async function sendReply(db: Db, deps: SendDeps, input: SendReplyInput): 
     return { ok: false, code: "window_closed", error: WINDOW_MESSAGES[window.reason] };
   }
   const humanAgent = window.mode === "human_agent_only";
+
+  // Quoting a message: it must be one of this conversation's, accepted by the provider (we need its
+  // wamid / mid), and not a reaction (WhatsApp cannot reply to one).
+  const replyToExternalId = input.replyToMessageId ? await findReplyTarget(db, conversation.id, input.replyToMessageId) : null;
+  if (input.replyToMessageId && !replyToExternalId) return { ok: false, code: "reply_target", error: REPLY_TARGET_MISSING };
   const sentByUserId = input.sender === "human" ? input.userId : null;
 
   // Record first as pending, so a crash after sending never loses track of the attempt.
@@ -77,6 +107,7 @@ export async function sendReply(db: Db, deps: SendDeps, input: SendReplyInput): 
       sentByUserId,
       sentByBot: input.sender === "bot",
       sentAt: now,
+      replyToExternalId,
     })
     .returning({ id: schema.messages.id });
 
@@ -88,6 +119,7 @@ export async function sendReply(db: Db, deps: SendDeps, input: SendReplyInput): 
       to: row.toId,
       text,
       humanAgent,
+      ...(replyToExternalId ? { replyToExternalId } : {}),
     }));
   } catch (err) {
     const message = err instanceof Error ? err.message : "পাঠানো যায়নি।";
@@ -109,7 +141,7 @@ export async function sendReply(db: Db, deps: SendDeps, input: SendReplyInput): 
     await db.delete(schema.messages).where(eq(schema.messages.id, pending.id));
     await db
       .update(schema.messages)
-      .set({ source: "api", sentByUserId, sentByBot: input.sender === "bot", body: text, status: "sent" })
+      .set({ source: "api", sentByUserId, sentByBot: input.sender === "bot", body: text, status: "sent", replyToExternalId })
       .where(eq(schema.messages.id, existing.id));
     messageId = existing.id;
   } else {

@@ -134,6 +134,20 @@
       "when": 1796726836652,
       "tag": "0018_messenger_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796742565539,
+      "tag": "0019_message_reply_to",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796743087967,
+      "tag": "0020_message_edits",
+      "breakpoints": true
     }
   ]
 }

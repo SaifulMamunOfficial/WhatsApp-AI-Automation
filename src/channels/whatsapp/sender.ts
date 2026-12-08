@@ -40,6 +40,8 @@ export async function sendWhatsAppText(
       messaging_product: "whatsapp",
       recipient_type: "individual",
       ...recipientFields(input.to),
+      // A contextual reply: WhatsApp shows the quoted message on top of ours.
+      ...(input.replyToExternalId ? { context: { message_id: input.replyToExternalId } } : {}),
       type: "text",
       // A link in the text gets WhatsApp's preview card (title/picture of the page).
       text: { body: input.text, preview_url: /https?:\/\/\S/i.test(input.text) },
@@ -191,6 +193,7 @@ export async function sendWhatsAppImage(input: SendImageInput, opts: WhatsAppSen
       messaging_product: "whatsapp",
       recipient_type: "individual",
       ...recipientFields(input.to),
+      ...(input.replyToExternalId ? { context: { message_id: input.replyToExternalId } } : {}),
       ...mediaPart(input.mimeType, { id: upBody.id, ...(input.caption ? { caption: input.caption } : {}) }),
     }),
   });

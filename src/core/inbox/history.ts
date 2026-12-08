@@ -102,6 +102,7 @@ async function importThread(tx: Tx, channelId: string, thread: HistoryThread) {
           body: m.text ?? null,
           status: m.status ?? "sent",
           sentAt: m.timestamp,
+          replyToExternalId: m.replyToExternalId ?? null,
           raw: m.raw ?? null,
         })),
       )

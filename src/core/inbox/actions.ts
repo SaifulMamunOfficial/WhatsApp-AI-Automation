@@ -62,6 +62,11 @@ export async function replyAction(_prev: FormState | undefined, formData: FormDa
   const user = await requireUser();
   const id = idSchema.safeParse(formData.get("conversationId"));
   if (!id.success) return { error: "ভুল অনুরোধ।" };
+  // Quoting a message ("reply to"): empty means a plain reply.
+  const rawReplyTo = String(formData.get("replyToMessageId") ?? "");
+  const replyTo = rawReplyTo ? idSchema.safeParse(rawReplyTo) : null;
+  if (replyTo && !replyTo.success) return { error: "ভুল অনুরোধ।" };
+  const replyToMessageId = replyTo?.data;
 
   // A picture was attached: send it (the text becomes its caption).
   const attached = formData.get("file");
@@ -70,7 +75,7 @@ export async function replyAction(_prev: FormState | undefined, formData: FormDa
     const sent = await sendImageReply(
       db,
       { adapterFor: getAdapter },
-      { conversationId: id.data, userId: user.id, file: { bytes: new Uint8Array(await attached.arrayBuffer()), mimeType: attached.type, fileName: attached.name || "photo" }, caption },
+      { conversationId: id.data, userId: user.id, file: { bytes: new Uint8Array(await attached.arrayBuffer()), mimeType: attached.type, fileName: attached.name || "photo" }, caption, replyToMessageId },
     );
     if (!sent.ok) return { error: sent.error };
     // Messenger has no caption under a picture: send the text as a second message.
@@ -85,7 +90,7 @@ export async function replyAction(_prev: FormState | undefined, formData: FormDa
   const result = await sendReply(
     db,
     { adapterFor: getAdapter },
-    { conversationId: id.data, text: String(formData.get("text") ?? ""), sender: "human", userId: user.id },
+    { conversationId: id.data, text: String(formData.get("text") ?? ""), sender: "human", userId: user.id, replyToMessageId },
   );
   if (!result.ok) return { error: result.error };
   revalidatePath("/inbox");

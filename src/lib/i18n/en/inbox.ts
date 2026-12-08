@@ -187,4 +187,15 @@ export const inbox: Record<string, string> = {
   "রিঅ্যাকশন সরান": "Remove reaction",
   "শুধু একটি ইমোজি দিয়ে রিঅ্যাকশন দেওয়া যায়।": "A reaction must be a single emoji.",
   "২৪ ঘণ্টা পার হয়ে গেছে। WhatsApp-এ এখন রিঅ্যাকশন দেওয়া যায় না।": "The 24-hour window has passed. Reactions can’t be sent on WhatsApp now.",
+  // Reply to a specific message (quoted reply)
+  "উত্তর দিন": "Reply",
+  "এই মেসেজের উত্তর দিন": "Reply to this message",
+  "উত্তর দিচ্ছেন": "Replying to",
+  "উত্তর-উদ্ধৃতি বাতিল করুন": "Cancel reply",
+  "মেসেজ": "Message",
+  "যে মেসেজের উত্তর দিচ্ছেন, সেটা পাওয়া যায়নি।": "The message you’re replying to wasn’t found.",
+  // Edited / deleted messages
+  "সম্পাদিত": "edited",
+  "মেসেজটি মুছে ফেলা হয়েছে": "This message was deleted",
+  "গ্রাহক মেসেজটি মুছে দিয়েছেন": "The customer deleted this message",
 };

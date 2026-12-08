@@ -38,6 +38,8 @@ export async function sendMessengerText(
   const body: Record<string, unknown> = {
     recipient: { id: input.to },
     message: { text: input.text },
+    // Reply to a specific message (Meta "Send a reply to a message"): a top-level key, not inside `message`.
+    ...(input.replyToExternalId ? { reply_to: { mid: input.replyToExternalId } } : {}),
     ...(input.humanAgent
       ? { messaging_type: "MESSAGE_TAG", tag: "HUMAN_AGENT" }
       : { messaging_type: "RESPONSE" }),
@@ -89,6 +91,7 @@ export async function sendMessengerImage(input: SendImageInput, opts: MessengerS
   form.append("message", JSON.stringify({ attachment: { type: input.mimeType.startsWith("video/") ? "video" : input.mimeType.startsWith("audio/") ? "audio" : "image" /* webp never reaches Messenger: stickers are WhatsApp-only */, payload: { is_reusable: true } } }));
   form.append("messaging_type", input.humanAgent ? "MESSAGE_TAG" : "RESPONSE");
   if (input.humanAgent) form.append("tag", "HUMAN_AGENT");
+  if (input.replyToExternalId) form.append("reply_to", JSON.stringify({ mid: input.replyToExternalId }));
   form.append("filedata", new Blob([input.bytes as BlobPart], { type: input.mimeType }), input.fileName);
 
   // No Content-Type header: fetch sets the multipart boundary itself. The token goes in the header, never the URL.

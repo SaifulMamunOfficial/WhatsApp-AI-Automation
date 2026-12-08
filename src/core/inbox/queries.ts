@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import * as schema from "@/db/schema";
 import type { Db } from "./ingest";
@@ -182,9 +182,12 @@ export async function getConversation(db: Db, id: string, locale: Locale = "bn")
       mediaSize: schema.messageMedia.sizeBytes,
       mediaError: schema.messageMedia.error,
       externalId: schema.messages.externalId,
-      // WhatsApp: a reaction's target, and the message a reply quotes (both from the stored payload).
+      // WhatsApp: a reaction's target (from the stored payload).
       reactionTo: sql<string | null>`${schema.messages.raw}->'reaction'->>'message_id'`,
-      quotedId: sql<string | null>`${schema.messages.raw}->'context'->>'id'`,
+      // The message this one quotes ("reply to"), by provider id.
+      quotedId: schema.messages.replyToExternalId,
+      editedAt: schema.messages.editedAt,
+      deletedAt: schema.messages.deletedAt,
     })
     .from(schema.messages)
     .leftJoin(schema.users, eq(schema.users.id, schema.messages.sentByUserId))
@@ -192,6 +195,16 @@ export async function getConversation(db: Db, id: string, locale: Locale = "bn")
     .where(eq(schema.messages.conversationId, id))
     .orderBy(desc(schema.messages.sentAt))
     .limit(THREAD_LIMIT);
+
+  // Quoted messages older than the loaded thread: fetched by provider id, only from this conversation.
+  const loaded = new Set(latest.map((m) => m.externalId).filter(Boolean));
+  const missing = [...new Set(latest.map((m) => m.quotedId).filter((q): q is string => !!q && !loaded.has(q)))];
+  const quotedOlder = missing.length
+    ? await db
+        .select({ externalId: schema.messages.externalId, direction: schema.messages.direction, type: schema.messages.type, body: schema.messages.body, deletedAt: schema.messages.deletedAt })
+        .from(schema.messages)
+        .where(and(eq(schema.messages.conversationId, id), inArray(schema.messages.externalId, missing)))
+    : [];
 
   const notes = await db
     .select({
@@ -215,6 +228,7 @@ export async function getConversation(db: Db, id: string, locale: Locale = "bn")
   return {
     conversation: { ...conversation, isUnreplied, sla },
     messages: latest.reverse(),
+    quotedOlder,
     notes,
     contactTags,
   };

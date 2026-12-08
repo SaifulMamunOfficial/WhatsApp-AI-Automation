@@ -81,6 +81,12 @@ export const messages = pgTable(
     // Provider timestamp, used for ordering and history import.
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
     raw: jsonb("raw"),
+    // Provider id (wamid / mid) of the message this one quotes ("reply to a message"), ours or the
+    // customer's. Kept as the provider id, not a row id: a quoted message may arrive later, or never.
+    replyToExternalId: text("reply_to_external_id"),
+    // The sender changed it later: edited (body now holds the new text) or deleted ("revoked").
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("messages_conversation_sent_idx").on(t.conversationId, t.sentAt)],

@@ -1,4 +1,4 @@
-import type { NormalizedMessage, WebhookEvents } from "../types";
+import type { MessageChange, NormalizedMessage, WebhookEvents } from "../types";
 
 // Parses Facebook Messenger webhooks (object: page). Defensive: unknown shapes are
 // skipped, never thrown on.
@@ -35,6 +35,11 @@ export function parseMessengerWebhook(payload: unknown, opts: MessengerParseOpti
     const entryPageId = str(entry.id);
     for (const event of arr(entry.messaging)) {
       if (!isObj(event)) continue;
+      const edit = parseEdit(event);
+      if (edit) {
+        (out.changes ??= []).push(edit);
+        continue;
+      }
       const parsed = parseEvent(event, entryPageId, opts);
       if (parsed) out.messages.push(parsed);
     }
@@ -53,6 +58,20 @@ function attachmentMedia(att: Obj | undefined): NormalizedMessage["media"] {
   return url ? { kind: "url", ref: url } : undefined;
 }
 
+/**
+ * `message_edit: { mid, text, num_edit }` (the `message_edits` webhook field; we do not subscribe to
+ * it yet, but read it if it arrives). The Page is the recipient.
+ */
+function parseEdit(event: Obj): MessageChange | undefined {
+  const e = event.message_edit;
+  const pageId = idOf(event.recipient);
+  if (!isObj(e) || !pageId) return undefined;
+  const mid = str(e.mid);
+  const text = typeof e.text === "string" ? e.text : undefined;
+  if (!mid || text === undefined) return undefined;
+  return { channelType: "messenger", channelExternalId: pageId, originalExternalId: mid, kind: "edit", text, timestamp: toDate(event.timestamp) };
+}
+
 function parseEvent(event: Obj, entryPageId: string | undefined, opts: MessengerParseOptions): NormalizedMessage | null {
   const senderId = idOf(event.sender);
   const recipientId = idOf(event.recipient);
@@ -69,6 +88,8 @@ function parseEvent(event: Obj, entryPageId: string | undefined, opts: Messenger
     const text = str(m.text);
     const media = attachmentMedia(attachments[0]);
     const isEcho = m.is_echo === true;
+    // A reply to a specific message (the customer's or the Page's): `reply_to.mid`, on messages and echoes.
+    const replyToExternalId = isObj(m.reply_to) ? str(m.reply_to.mid) : undefined;
 
     if (isEcho) {
       // Echo: sender is the Page, recipient is the customer.
@@ -85,6 +106,7 @@ function parseEvent(event: Obj, entryPageId: string | undefined, opts: Messenger
         source: sentByUs ? "api" : "page_inbox",
         type,
         text,
+        replyToExternalId,
         media,
         timestamp,
         raw: m,
@@ -100,6 +122,7 @@ function parseEvent(event: Obj, entryPageId: string | undefined, opts: Messenger
       source: "api",
       type,
       text,
+      replyToExternalId,
       media,
       timestamp,
       raw: m,

@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronDown, ImagePlus, Loader2, Lock, Mic, Smile, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
+import { ChevronDown, ImagePlus, Loader2, Lock, Mic, Reply, Smile, Paperclip, SendHorizontal, Sparkles, StickyNote, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { matchQuickReplies, slashQuery, type QuickReply } from "@/core/inbox/quick-reply-match";
 import { useI18n } from "@/lib/i18n/client";
 import { aiDraftAction, markReadAction, noteAction, replyAction, stickerAction, voiceAction } from "@/core/inbox/actions";
 import { EmojiPicker } from "./emoji-picker";
+import { REPLY_PICKED_EVENT, setReplyTarget, useReplyTarget } from "./reply-target";
 import type { FormState } from "@/core/inbox/actions";
 
 /** Fired after the person sent something, so the thread jumps to the newest message. */
@@ -218,6 +219,9 @@ export function ReplyForm({
   const state = note ? noteState : replyState;
   const pending = note ? notePending : replyPending;
   const locked = !note && disabled; // notes can always be written; replies follow the channel's window
+  // The message being quoted ("reply to"), picked from a bubble. Not for notes.
+  const replyTarget = useReplyTarget(conversationId);
+  const quoting = !note && !locked ? replyTarget : null;
 
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -256,6 +260,19 @@ export function ReplyForm({
   useEffect(() => {
     if (clearedFor) window.dispatchEvent(new Event(SENT_EVENT));
   }, [clearedFor]);
+  // A sent reply used up its quote (a note does not).
+  useEffect(() => {
+    if (replyState.okAt) setReplyTarget(null);
+  }, [replyState.okAt]);
+  // Picking "Reply" on a message switches to the reply tab and puts the cursor in the box.
+  useEffect(() => {
+    const picked = () => {
+      setMode("reply");
+      requestAnimationFrame(() => areaRef.current?.focus());
+    };
+    window.addEventListener(REPLY_PICKED_EVENT, picked);
+    return () => window.removeEventListener(REPLY_PICKED_EVENT, picked);
+  }, []);
 
   // The box grows with the text (up to about six lines), like a chat app.
   useLayoutEffect(() => {
@@ -382,6 +399,7 @@ export function ReplyForm({
   return (
     <form action={note ? noteFormAction : replyFormAction} className="relative">
       <input type="hidden" name="conversationId" value={conversationId} />
+      {quoting && <input type="hidden" name="replyToMessageId" value={quoting.messageId} />}
       {emojiOpen && !locked && (
         <EmojiPicker onEmoji={insertEmoji} stickers={note ? undefined : stickers} onSticker={sendSticker} onClose={() => setEmojiOpen(false)} />
       )}
@@ -436,6 +454,30 @@ export function ReplyForm({
               setPicture(null);
             }}
             className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger"
+          >
+            <X aria-hidden className="size-4" />
+          </button>
+        </div>
+      )}
+
+      {quoting && (
+        <div className="mb-1.5 flex items-center gap-2 rounded-xl bg-surface-2 py-1.5 pl-2 pr-1">
+          <Reply aria-hidden className="size-4 shrink-0 text-brand" />
+          <div className="min-w-0 flex-1 rounded-md border-l-4 border-brand/70 bg-surface px-2 py-1 text-[13px]">
+            <span className="block text-xs font-semibold text-brand">
+              {t("উত্তর দিচ্ছেন")}: {quoting.who}
+            </span>
+            <span className="line-clamp-2 break-words text-muted">{quoting.preview}</span>
+          </div>
+          <button
+            type="button"
+            aria-label={t("উত্তর-উদ্ধৃতি বাতিল করুন")}
+            title={t("উত্তর-উদ্ধৃতি বাতিল করুন")}
+            onClick={() => {
+              setReplyTarget(null);
+              requestAnimationFrame(() => areaRef.current?.focus());
+            }}
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-fg"
           >
             <X aria-hidden className="size-4" />
           </button>
@@ -546,6 +588,11 @@ export function ReplyForm({
                   setDismissed(true);
                   return;
                 }
+              }
+              if (e.key === "Escape" && quoting) {
+                e.preventDefault();
+                setReplyTarget(null);
+                return;
               }
               // On a phone Enter makes a new line (as in WhatsApp); the send button sends.
               if (e.key === "Enter" && !e.shiftKey && !touch && !e.nativeEvent.isComposing) {

@@ -1,24 +1,30 @@
 "use client";
 
-import { Loader2, Plus, SmilePlus } from "lucide-react";
+import { Loader2, Plus, Reply, SmilePlus } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { cn } from "@/components/ui";
 import { reactAction } from "@/core/inbox/actions";
 import { useI18n } from "@/lib/i18n/client";
+import { setReplyTarget } from "./reply-target";
 
 const QUICK = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const MORE = ["😊", "😍", "🥰", "😁", "🤣", "😎", "🤔", "😅", "😭", "😡", "👏", "🙌", "💪", "👌", "✌️", "🔥", "🎉", "💯", "✅", "❌", "⭐", "🌹", "🤝", "🫶"];
 const HOLD_MS = 450;
+const hoverBtn =
+  "hidden size-8 shrink-0 items-center justify-center rounded-full bg-surface/90 text-muted opacity-0 shadow-card transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:inline-flex";
 
 /**
- * Wraps one message bubble so staff can react to it as in WhatsApp: press and hold it on a phone, or
- * use the smiley that appears beside it on hover. Picking our current emoji again takes it away.
+ * Wraps one message bubble so staff can act on it as in WhatsApp: press and hold it on a phone, or
+ * use the buttons that appear beside it on hover. Two actions: react with an emoji (WhatsApp only;
+ * picking our current emoji again takes it away) and quote it in a reply.
  */
 export function Reactable({
   conversationId,
   messageId,
   mine,
   out,
+  canReact = true,
+  reply,
   className,
   children,
 }: {
@@ -27,6 +33,10 @@ export function Reactable({
   /** Our current reaction on this message ("" for none). */
   mine: string;
   out: boolean;
+  /** Emoji reactions (WhatsApp, reply window open). */
+  canReact?: boolean;
+  /** Given when staff may quote this message in a reply: who wrote it and what it says. */
+  reply?: { who: string; preview: string };
   className?: string;
   children: ReactNode;
 }) {
@@ -62,6 +72,12 @@ export function Reactable({
   function close() {
     setOpen(false);
     setMore(false);
+  }
+
+  function quote() {
+    if (!reply) return;
+    close();
+    setReplyTarget({ conversationId, messageId, ...reply });
   }
 
   const cancelHold = () => {
@@ -139,41 +155,68 @@ export function Reactable({
     >
       <div className={cn("min-w-0", open && "select-none")}>{children}</div>
 
-      {/* Desktop: a smiley beside the bubble while hovering it (also reachable with the keyboard). */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={t("রিঅ্যাকশন দিন")}
-        title={t("রিঅ্যাকশন দিন")}
-        aria-expanded={open}
-        className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-surface/90 text-muted opacity-0 shadow-card transition-opacity hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:inline-flex"
-      >
-        <SmilePlus aria-hidden className="size-[18px]" />
-      </button>
+      {/* Desktop: reply and smiley buttons beside the bubble while hovering it (also reachable with the keyboard). */}
+      {reply && (
+        <button
+          type="button"
+          onClick={quote}
+          aria-label={t("এই মেসেজের উত্তর দিন")}
+          title={t("এই মেসেজের উত্তর দিন")}
+          className={hoverBtn}
+        >
+          <Reply aria-hidden className="size-[18px]" />
+        </button>
+      )}
+      {canReact && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={t("রিঅ্যাকশন দিন")}
+          title={t("রিঅ্যাকশন দিন")}
+          aria-expanded={open}
+          className={hoverBtn}
+        >
+          <SmilePlus aria-hidden className="size-[18px]" />
+        </button>
+      )}
 
       {open && (
         <div
           role="menu"
-          aria-label={t("রিঅ্যাকশন দিন")}
+          aria-label={canReact ? t("রিঅ্যাকশন দিন") : t("মেসেজ")}
           className={cn(
             "anim-fade-in absolute bottom-full z-30 mb-1.5 rounded-3xl border border-border bg-surface p-1 shadow-pop",
             out ? "right-0" : "left-0",
             more ? "w-[17.5rem]" : "",
           )}
         >
-          <div className="flex items-center">
-            {QUICK.map(emojiBtn)}
+          {canReact && (
+            <div className="flex items-center">
+              {QUICK.map(emojiBtn)}
+              <button
+                type="button"
+                onClick={() => setMore((v) => !v)}
+                aria-label={t("আরও ইমোজি")}
+                aria-expanded={more}
+                className="inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
+              >
+                <Plus aria-hidden className={cn("size-5 transition-transform", more && "rotate-45")} />
+              </button>
+            </div>
+          )}
+          {canReact && more && <div className="grid grid-cols-6 border-t border-border pt-1">{MORE.map(emojiBtn)}</div>}
+          {reply && canReact && <div aria-hidden className="my-1 border-t border-border" />}
+          {reply && (
             <button
               type="button"
-              onClick={() => setMore((v) => !v)}
-              aria-label={t("আরও ইমোজি")}
-              aria-expanded={more}
-              className="inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-surface-2 hover:text-fg"
+              role="menuitem"
+              onClick={quote}
+              className="flex h-11 w-full items-center gap-2.5 rounded-full px-3 pr-5 text-sm font-semibold text-fg hover:bg-surface-2"
             >
-              <Plus aria-hidden className={cn("size-5 transition-transform", more && "rotate-45")} />
+              <Reply aria-hidden className="size-[18px] text-muted" />
+              {t("উত্তর দিন")}
             </button>
-          </div>
-          {more && <div className="grid grid-cols-6 border-t border-border pt-1">{MORE.map(emojiBtn)}</div>}
+          )}
           {error && (
             <p role="alert" className="max-w-64 px-2 pb-1 pt-0.5 text-xs text-danger">
               {t(error)}

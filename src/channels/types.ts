@@ -36,6 +36,8 @@ export interface NormalizedMessage {
   type: string;
   /** Text, caption, or button/list reply title. Undefined for pure media. */
   text?: string;
+  /** Provider id (wamid / mid) of the message this one quotes, when it is a reply to a specific message. */
+  replyToExternalId?: string;
   /** Id of the button/list row the customer tapped (WhatsApp interactive reply or template quick-reply payload). */
   replyId?: string;
   /** Provider timestamp. */
@@ -122,9 +124,27 @@ export interface IdentityChange {
   phone?: string;
 }
 
+/**
+ * A message changed after it was sent: the customer (or, from the phone, the business) edited its
+ * text/caption, or deleted ("revoked") it. Applied to the original message, never shown as a new one.
+ * WhatsApp: incoming `type: "edit"` / `"revoke"` (Coexistence only). Messenger: `message_edit`.
+ */
+export interface MessageChange {
+  channelType: ChannelType;
+  channelExternalId: string;
+  /** wamid / mid of the message that changed. */
+  originalExternalId: string;
+  kind: "edit" | "delete";
+  /** The new text or caption (edit only). */
+  text?: string;
+  timestamp: Date;
+}
+
 export interface WebhookEvents {
   messages: NormalizedMessage[];
   statuses: StatusUpdate[];
+  /** Edits and deletions of earlier messages. */
+  changes?: MessageChange[];
   identityChanges?: IdentityChange[];
   /** Present only for WhatsApp Coexistence webhooks. */
   history?: HistoryChunk[];
@@ -142,6 +162,8 @@ export interface SendTextInput {
   text: string;
   /** Messenger only: send outside the 24h window as a human agent. */
   humanAgent?: boolean;
+  /** Quote this message (provider id: wamid / mid): sent as a reply to it on the channel. */
+  replyToExternalId?: string;
 }
 
 /** One image to send (JPEG or PNG). The adapter uploads it to the provider, then sends it. */
@@ -163,6 +185,8 @@ export interface SendImageInput {
   caption?: string;
   /** Messenger only: send outside the 24h window as a human agent. */
   humanAgent?: boolean;
+  /** Quote this message (provider id: wamid / mid): sent as a reply to it on the channel. */
+  replyToExternalId?: string;
 }
 export interface SendResult {
   externalId: string;
