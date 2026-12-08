@@ -11,6 +11,7 @@ import { getBotName } from "@/core/automation/bot-name";
 import { replyWindow } from "@/core/inbox/window";
 import { retryMediaAction } from "@/core/media/actions";
 import { kindOf } from "@/core/media/types";
+import { unsupportedInfo, unsupportedLabel } from "@/core/inbox/unsupported";
 import { formatClock, formatDayLabel, formatFull, sameDay } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n";
@@ -193,7 +194,14 @@ function Bubble({
   const width = "max-w-[85%] sm:max-w-[70%] lg:max-w-[62%]";
   const label = first ? senderLabel(m, t, botName) : null;
   // The type chip only when there is no file to show (history, unsupported, or a type we do not fetch).
-  const media = !deleted && m.type !== "text" && !m.mediaId ? t(TYPE_LABEL[m.type] ?? m.type) : null;
+  const unsupported = m.type === "unsupported" ? unsupportedLabel(unsupportedInfo({ errors: [{ code: m.unsupportedCode ?? undefined }], unsupported: { type: m.unsupportedKind } })) : null;
+  const media = deleted
+    ? null
+    : unsupported
+      ? t(unsupported.text) + (unsupported.kind ? ` (${unsupported.kind})` : "")
+      : m.type !== "text" && !m.mediaId
+        ? t(TYPE_LABEL[m.type] ?? m.type)
+        : null;
   const status = { ...STATUS[m.status], label: t(STATUS[m.status].label) };
   const StatusIcon = status.icon;
   const emojis = [reactions?.inbound, reactions?.outbound].filter((e): e is string => !!e);
@@ -244,7 +252,7 @@ function Bubble({
               </a>
             )}
 
-            {media && <div className="mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs">{media}</div>}
+            {media && <div className={cn("mb-1 inline-flex rounded bg-black/10 px-1.5 py-0.5 text-xs", unsupported && "max-w-72")}>{media}</div>}
             {!deleted && <Attachment m={m} t={t} num={num} />}
 
             {deleted ? (

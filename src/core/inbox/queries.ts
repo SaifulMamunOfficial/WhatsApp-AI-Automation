@@ -186,6 +186,9 @@ export async function getConversation(db: Db, id: string, locale: Locale = "bn")
       reactionTo: sql<string | null>`${schema.messages.raw}->'reaction'->>'message_id'`,
       // The message this one quotes ("reply to"), by provider id.
       quotedId: schema.messages.replyToExternalId,
+      // WhatsApp "unsupported": Meta's error code and kind (why we never got the content).
+      unsupportedCode: sql<string | null>`${schema.messages.raw}->'errors'->0->>'code'`,
+      unsupportedKind: sql<string | null>`${schema.messages.raw}->'unsupported'->>'type'`,
       editedAt: schema.messages.editedAt,
       deletedAt: schema.messages.deletedAt,
     })

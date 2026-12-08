@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gt, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { answerFromKnowledge, type AnswerResult } from "@/core/ai/answer";
+import { answerFromKnowledge, UNSEEN_MESSAGE_FOR_AI, type AnswerResult } from "@/core/ai/answer";
 import { getActiveProvider } from "@/core/ai/config";
 import type { AiProvider } from "@/core/ai/providers";
 import { retrieveArticles } from "@/core/ai/retrieve";
@@ -206,14 +206,26 @@ async function runAi(
     .where(and(eq(m.conversationId, conversationId), eq(m.sentByBot, true), gt(m.sentAt, new Date(now.getTime() - HOUR))));
   if (n >= decision.maxRepliesPerHour) return handoff({ kind: "rate_limited" });
 
+  // Text messages, plus the customer's messages WhatsApp delivered without content ("unsupported"):
+  // those stand in as a note, so the model knows the customer did write (e.g. a first salam).
   const recent = await db
-    .select({ direction: m.direction, text: m.body })
+    .select({ direction: m.direction, text: m.body, type: m.type })
     .from(m)
-    .where(and(eq(m.conversationId, conversationId), isNotNull(m.body), ne(m.type, "reaction")))
+    .where(
+      and(
+        eq(m.conversationId, conversationId),
+        or(isNotNull(m.body), and(eq(m.type, "unsupported"), eq(m.direction, "inbound"))),
+        ne(m.type, "reaction"),
+        isNull(m.deletedAt),
+      ),
+    )
     .orderBy(desc(m.sentAt))
     .limit(HISTORY_FOR_AI);
-  const history = recent.reverse().map((r) => ({ direction: r.direction, text: r.text ?? "" }));
-  const query = history.filter((h) => h.direction === "inbound").slice(-3).map((h) => h.text).join(" ");
+  const history = recent
+    .reverse()
+    .map((r) => ({ direction: r.direction, text: r.type === "unsupported" && !r.text ? UNSEEN_MESSAGE_FOR_AI : (r.text ?? "") }));
+  // Retrieval looks only at what the customer actually wrote.
+  const query = history.filter((h) => h.direction === "inbound" && h.text !== UNSEEN_MESSAGE_FOR_AI).slice(-3).map((h) => h.text).join(" ");
 
   const result = await answerFromKnowledge(a.provider, { articles: retrieveArticles(query, a.articles),
     history,

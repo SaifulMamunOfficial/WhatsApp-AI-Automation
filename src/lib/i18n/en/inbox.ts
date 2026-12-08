@@ -198,4 +198,7 @@ export const inbox: Record<string, string> = {
   "সম্পাদিত": "edited",
   "মেসেজটি মুছে ফেলা হয়েছে": "This message was deleted",
   "গ্রাহক মেসেজটি মুছে দিয়েছেন": "The customer deleted this message",
+  // Unsupported WhatsApp messages
+  "WhatsApp এই প্রথম মেসেজের লেখা পাঠায়নি। ফোনের WhatsApp Business অ্যাপে দেখুন।": "WhatsApp didn’t send the text of this first message. Check the WhatsApp Business app on the phone.",
+  "এই ধরনের মেসেজ WhatsApp API দেখায় না। ফোনের WhatsApp Business অ্যাপে দেখুন।": "WhatsApp’s API doesn’t show this kind of message. Check the WhatsApp Business app on the phone.",
 };
