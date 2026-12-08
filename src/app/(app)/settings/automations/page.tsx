@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { asc } from "drizzle-orm";
-import { Bot, CalendarDays, ChevronDown, ChevronRight, Film, Hand, ImageIcon, Info, KeyRound, MessageCircle, MessageSquareHeart, Mic, Moon, Pencil, Plus, Power, Trash2, TriangleAlert } from "lucide-react";
+import { Bot, CalendarDays, ChevronDown, ChevronRight, Film, Hand, ImageIcon, Info, KeyRound, MessageCircle, MessageSquareHeart, Mic, Moon, Pencil, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { requireRole } from "@/core/auth/dal";
 import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveConsentAction, saveSimpleAction, setBotModesAction, setBotPreferencesAction, setVoiceReplyAction, toggleAutomationAction } from "@/core/automation/actions";
@@ -16,6 +16,7 @@ import { db } from "@/db";
 import { automations, channels } from "@/db/schema";
 import { Alert, Badge, Card, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
+import { KeywordSearch } from "./keyword-search";
 import type { TFn } from "@/lib/i18n";
 
 export const metadata = { title: "Automation — Saimum CRM" };
@@ -145,6 +146,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const sp = await searchParams;
   const kwErr = typeof sp.kwerr === "string" && KEYWORD_FORM_ERRORS.includes(sp.kwerr) ? sp.kwerr : null;
   const tab: Tab = kwErr ? "keywords" : TABS.find((x) => x === sp.tab) ?? "bot";
+  const showNewRule = tab === "keywords" && sp.new === "1";
   const { t, num } = await getT();
   const [chs, rows] = await Promise.all([
     db.select().from(channels).orderBy(asc(channels.createdAt)),
@@ -396,129 +398,185 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       {/* ---- Keyword replies ---- */}
       {tab === "keywords" && (
-      <Block
-        id="keywords"
-        icon={<KeyRound className="size-5" />}
-        title={t("Keyword উত্তর")}
-        status={<Badge>{t("{n}টি নিয়ম", { n: num(keywords.length) })}</Badge>}
-        t={t}
-        info={
-          <>
-            <p>{t("গ্রাহকের মেসেজে keyword থাকলে এই উত্তর যায় (বাংলা ও ইংরেজি সংখ্যা সমান ধরা হয়: ১ = 1)। মেনুর জন্য একটা নিয়মে keyword menu, মেনু দিয়ে অপশনের তালিকা লিখুন।")}</p>
-            <p>{t("উত্তরের সাথে একটা ছবি (JPEG/PNG, ৫ MB পর্যন্ত) বা ভিডিও (MP4, ১৬ MB পর্যন্ত) দিতে পারেন; উত্তরের লেখা তার নিচে যায়। লেখায় লিংক দিলে WhatsApp-এ লিংকের প্রিভিউ দেখায়।")}</p>
-          </>
-        }
-      >
-        {kwErr && <Alert tone="danger">{t(kwErr)}</Alert>}
-
-        {keywords.length === 0 ? (
-          <EmptyState title={t("কোনো keyword নিয়ম নেই।")} hint={t("নিচের ফর্ম থেকে প্রথমটা যোগ করুন।")} />
-        ) : (
-          <ul className="grid items-start gap-3 lg:grid-cols-2">
-            {keywords.map(({ row, a }) =>
-              a?.kind === "keyword" ? (
-                <li key={row.id} className={cn("flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-sm transition-colors hover:border-border-strong", !row.enabled && "bg-surface-2/50")}>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {a.config.keywords.map((k) => (
-                      <span key={k} className="rounded-lg bg-brand-soft px-2.5 py-0.5 font-mono text-xs font-semibold text-brand">{k}</span>
-                    ))}
-                    <span className="ml-auto flex flex-wrap gap-1.5">
-                      {!row.enabled && <Badge tone="warning">{t("বন্ধ করা")}</Badge>}
-                      <Badge tone="info">{a.config.match === "exact" ? t("পুরো মেসেজ মিললে") : t("মেসেজে থাকলে")}</Badge>
-                    </span>
-                  </div>
-                  <p className={cn("line-clamp-6 whitespace-pre-wrap rounded-xl rounded-tl-sm bg-bubble-out p-3 text-bubble-out-fg", !row.enabled && "opacity-60")}>{a.config.reply}</p>
-                  {a.config.media && <MediaLine media={a.config.media} t={t} />}
-                  <details className="group">
-                    <summary className="flex flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden list-none">
-                      <span className={cn(btn, "cursor-pointer")}>
-                        <Pencil aria-hidden className="size-4" />
-                        {t("সম্পাদনা")}
-                      </span>
-                    </summary>
-                    <form key={JSON.stringify(a.config)} action={updateKeywordAction} className="mt-3 space-y-3 rounded-xl border border-border bg-surface-2/40 p-3">
-                      <input type="hidden" name="id" value={row.id} />
-                      <Field label={t("Keyword")}>
-                        <input name="keywords" required defaultValue={a.config.keywords.join(", ")} className={fieldClass} />
-                      </Field>
-                      <Field label={t("উত্তর")}>
-                        <textarea name="reply" rows={4} maxLength={1000} required defaultValue={a.config.reply} className={fieldClass} />
-                      </Field>
-                      <Field label={t("কখন মিলবে")}>
-                        <select name="match" defaultValue={a.config.match} className={fieldClass}>
-                          <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
-                          <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
-                        </select>
-                      </Field>
-                      <Field label={a.config.media ? t("ছবি/ভিডিও বদলান") : t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
-                        <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
-                      </Field>
-                      {a.config.media && (
-                        <label className="flex items-center gap-2">
-                          <input type="checkbox" name="removeMedia" className="size-4" /> {t("ছবি/ভিডিও সরিয়ে দিন")}
-                        </label>
-                      )}
-                      <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
-                    </form>
-                  </details>
-                  <div className="-mt-1 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-                    <form action={toggleAutomationAction}>
-                      <input type="hidden" name="id" value={row.id} />
-                      <input type="hidden" name="enabled" value={String(!row.enabled)} />
-                      <button type="submit" className={btn}>
-                        <Power aria-hidden className="size-4" />
-                        {row.enabled ? t("বন্ধ করুন") : t("চালু করুন")}
-                      </button>
-                    </form>
-                    <form action={deleteAutomationAction}>
-                      <input type="hidden" name="id" value={row.id} />
-                      <button type="submit" className={cn(btn, "text-danger")}>
-                        <Trash2 aria-hidden className="size-4" />
-                        {t("মুছুন")}
-                      </button>
-                    </form>
-                  </div>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        )}
-
-        <form action={addKeywordAction} className="rounded-2xl border border-dashed border-border-strong bg-surface-2/40 p-4 sm:p-5">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">
-            <Plus aria-hidden className="size-4 text-brand" />
-            {t("নতুন নিয়ম")}
-          </h3>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field label={t("Keyword")}>
-              <input name="keywords" required placeholder={t("Keyword (কমা দিয়ে আলাদা): 1, মূল্য, price")} className={fieldClass} />
-            </Field>
-            <Field label={t("কখন মিলবে")}>
-              <select name="match" defaultValue="contains" className={fieldClass}>
-                <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
-                <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
-              </select>
-            </Field>
-            <div className="md:col-span-2">
-              <Field label={t("উত্তর")}>
-                <textarea name="reply" rows={3} maxLength={1000} required className={fieldClass} />
-              </Field>
+        <Card className="p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold leading-snug">{t("Keyword উত্তর")}</h2>
+                <Badge>{t("{n}টি নিয়ম", { n: num(keywords.length) })}</Badge>
+              </div>
+              <p className="mt-0.5 text-sm text-muted">{t("গ্রাহকের মেসেজে keyword মিললে নিজে থেকে এই উত্তর যায়।")}</p>
             </div>
-            <Field label={t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
-              <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
-            </Field>
-            <div className="flex items-end justify-end">
-              <button type="submit" className={buttonClass("primary", "md")}>
+            {showNewRule ? (
+              <Link href="?tab=keywords" scroll={false} className={buttonClass("secondary", "md")}>
+                <X aria-hidden className="size-4" />
+                {t("বাতিল করুন")}
+              </Link>
+            ) : (
+              <Link href="?tab=keywords&new=1" scroll={false} className={buttonClass("primary", "md")}>
                 <Plus aria-hidden className="size-4" />
-                {t("যোগ করুন")}
-              </button>
-            </div>
+                {t("নতুন নিয়ম")}
+              </Link>
+            )}
           </div>
-        </form>
-      </Block>
+
+          <div className="mt-4 flex flex-col gap-4">
+            {kwErr && <Alert tone="danger">{t(kwErr)}</Alert>}
+
+            {showNewRule && (
+              <form action={addKeywordAction} className="rounded-2xl border border-dashed border-brand/40 bg-brand-soft/40 p-4 sm:p-5">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold">
+                  <Plus aria-hidden className="size-4 text-brand" />
+                  {t("নতুন নিয়ম")}
+                </h3>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Field label={t("Keyword")}>
+                    <input name="keywords" required autoFocus placeholder={t("Keyword (কমা দিয়ে আলাদা): 1, মূল্য, price")} className={fieldClass} />
+                  </Field>
+                  <Field label={t("কখন মিলবে")}>
+                    <select name="match" defaultValue="contains" className={fieldClass}>
+                      <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
+                      <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
+                    </select>
+                  </Field>
+                  <div className="md:col-span-2">
+                    <Field label={t("উত্তর")}>
+                      <textarea name="reply" rows={3} maxLength={1000} required className={fieldClass} />
+                    </Field>
+                  </div>
+                  <Field label={t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
+                    <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
+                  </Field>
+                  <div className="flex items-end justify-end">
+                    <button type="submit" className={buttonClass("primary", "md")}>
+                      <Plus aria-hidden className="size-4" />
+                      {t("যোগ করুন")}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+
+            {keywords.length === 0 ? (
+              !showNewRule && <EmptyState title={t("কোনো keyword নিয়ম নেই।")} hint={t("ওপরের ‘নতুন নিয়ম’ বোতাম দিয়ে প্রথমটা যোগ করুন।")} />
+            ) : (
+              <>
+                <KeywordSearch listId="kw-rules" />
+                {/* A table on wide screens (keywords | reply | status), stacked rows on phones. */}
+                <div id="kw-rules" className="overflow-hidden rounded-xl border border-border">
+                  <div aria-hidden className="hidden grid-cols-[14rem_minmax(0,1fr)_9rem] gap-4 border-b border-border bg-surface-2/70 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-muted md:grid">
+                    <span>{t("Keyword")}</span>
+                    <span>{t("উত্তর")}</span>
+                    <span className="text-right">{t("অবস্থা")}</span>
+                  </div>
+                  <ul className="divide-y divide-border">
+                    {keywords.map(({ row, a }) =>
+                      a?.kind === "keyword" ? (
+                        <li key={row.id} data-search={`${a.config.keywords.join(" ")} ${a.config.reply}`.toLowerCase()} className={cn("p-4 transition-colors hover:bg-surface-2/40", !row.enabled && "bg-surface-2/50")}>
+                          <div className="grid gap-3 md:grid-cols-[14rem_minmax(0,1fr)_9rem] md:gap-4">
+                            {/* Keywords and how they match */}
+                            <div className="flex min-w-0 flex-col gap-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {a.config.keywords.map((k) => (
+                                  <span key={k} className="max-w-full truncate rounded-lg bg-brand-soft px-2.5 py-0.5 text-sm font-semibold text-brand">{k}</span>
+                                ))}
+                              </div>
+                              <p className="text-xs text-muted">{a.config.match === "exact" ? t("পুরো মেসেজ মিললে") : t("মেসেজে থাকলে")}</p>
+                            </div>
+
+                            {/* The reply, as the customer gets it */}
+                            <div className={cn("flex min-w-0 flex-col gap-2", !row.enabled && "opacity-60")}>
+                              <p className="line-clamp-5 whitespace-pre-wrap rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm leading-relaxed">{a.config.reply}</p>
+                              {a.config.media && <MediaLine media={a.config.media} t={t} />}
+                            </div>
+
+                            {/* State and actions */}
+                            <div className="flex items-center justify-between gap-2 md:flex-col md:items-end md:justify-start">
+                              <form action={toggleAutomationAction} className="flex items-center gap-2">
+                                <input type="hidden" name="id" value={row.id} />
+                                <input type="hidden" name="enabled" value={String(!row.enabled)} />
+                                <Badge tone={row.enabled ? "success" : "neutral"}>{row.enabled ? t("চালু") : t("বন্ধ আছে")}</Badge>
+                                <button
+                                  type="submit"
+                                  role="switch"
+                                  aria-checked={row.enabled}
+                                  aria-label={row.enabled ? t("বন্ধ করুন") : t("চালু করুন")}
+                                  title={row.enabled ? t("বন্ধ করুন") : t("চালু করুন")}
+                                  className="inline-flex min-h-11 items-center"
+                                >
+                                  <span className={cn("relative h-6 w-11 rounded-full transition-colors after:absolute after:top-0.5 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-all", row.enabled ? "bg-brand after:left-[1.375rem]" : "bg-border-strong after:left-0.5")} />
+                                </button>
+                              </form>
+                              <div className="flex gap-1.5">
+                                <a href={`#edit-${row.id}`} className={cn(btn, "min-h-9")}>
+                                  <Pencil aria-hidden className="size-4" />
+                                  {t("সম্পাদনা")}
+                                </a>
+                                <form action={deleteAutomationAction}>
+                                  <input type="hidden" name="id" value={row.id} />
+                                  <button type="submit" aria-label={t("মুছুন")} title={t("মুছুন")} className={cn(btn, "min-h-9 px-2.5 text-danger")}>
+                                    <Trash2 aria-hidden className="size-4" />
+                                  </button>
+                                </form>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Opened by the Edit link (#edit-<id>), CSS only. */}
+                          <form id={`edit-${row.id}`} key={JSON.stringify(a.config)} action={updateKeywordAction} className="mt-4 hidden scroll-mt-24 space-y-3 rounded-xl border border-border bg-surface p-4 target:block">
+                            <input type="hidden" name="id" value={row.id} />
+                            <div className="grid gap-3 md:grid-cols-2">
+                              <Field label={t("Keyword")}>
+                                <input name="keywords" required defaultValue={a.config.keywords.join(", ")} className={fieldClass} />
+                              </Field>
+                              <Field label={t("কখন মিলবে")}>
+                                <select name="match" defaultValue={a.config.match} className={fieldClass}>
+                                  <option value="contains">{t("মেসেজে keyword থাকলে")}</option>
+                                  <option value="exact">{t("পুরো মেসেজ keyword-এর সমান হলে")}</option>
+                                </select>
+                              </Field>
+                              <div className="md:col-span-2">
+                                <Field label={t("উত্তর")}>
+                                  <textarea name="reply" rows={4} maxLength={1000} required defaultValue={a.config.reply} className={fieldClass} />
+                                </Field>
+                              </div>
+                              <Field label={a.config.media ? t("ছবি/ভিডিও বদলান") : t("ছবি বা ভিডিও (ঐচ্ছিক)")}>
+                                <input name="file" type="file" accept={FILE_ACCEPT} className={cn(fieldClass, "py-1.5")} />
+                              </Field>
+                              {a.config.media && (
+                                <label className="flex min-h-11 items-center gap-2 self-end text-sm">
+                                  <input type="checkbox" name="removeMedia" className="size-4" /> {t("ছবি/ভিডিও সরিয়ে দিন")}
+                                </label>
+                              )}
+                            </div>
+                            <div className="flex justify-end gap-2 border-t border-border pt-3">
+                              <a href="#kw-rules" className={buttonClass("secondary", "md")}>{t("বাতিল করুন")}</a>
+                              <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
+                            </div>
+                          </form>
+                        </li>
+                      ) : null,
+                    )}
+                  </ul>
+                </div>
+              </>
+            )}
+
+            <details className="group rounded-xl bg-surface-2/70 text-sm">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 font-semibold text-muted transition-colors hover:text-fg [&::-webkit-details-marker]:hidden">
+                <Info aria-hidden className="size-4 shrink-0" />
+                {t("কীভাবে কাজ করে?")}
+                <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="space-y-2 px-3 pb-3 leading-relaxed text-muted">
+                <p>{t("গ্রাহকের মেসেজে keyword থাকলে এই উত্তর যায় (বাংলা ও ইংরেজি সংখ্যা সমান ধরা হয়: ১ = 1)। মেনুর জন্য একটা নিয়মে keyword menu, মেনু দিয়ে অপশনের তালিকা লিখুন।")}</p>
+                <p>{t("উত্তরের সাথে একটা ছবি (JPEG/PNG, ৫ MB পর্যন্ত) বা ভিডিও (MP4, ১৬ MB পর্যন্ত) দিতে পারেন; উত্তরের লেখা তার নিচে যায়। লেখায় লিংক দিলে WhatsApp-এ লিংকের প্রিভিউ দেখায়।")}</p>
+              </div>
+            </details>
+          </div>
+        </Card>
       )}
 
-      {/* ---- Broadcast consent ---- */}
       {tab === "consent" && (
       <Block
         id="consent"

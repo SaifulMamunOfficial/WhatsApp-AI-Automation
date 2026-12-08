@@ -284,4 +284,9 @@ export const settings: Record<string, string> = {
   "bot-এর মোড কীভাবে কাজ করে?": "How do bot modes work?",
   "এক নজরে অটোমেশন": "Automation overview",
   "প্রতিটা উত্তরের ধরন আলাদা করে সাজান।": "Manage each type of reply on its own.",
+  "নিয়ম খুঁজুন": "Search rules",
+  "keyword বা উত্তরের লেখা দিয়ে খুঁজুন…": "Search keywords or replies…",
+  "এই লেখার সাথে কোনো নিয়ম মেলেনি।": "No rule matches this search.",
+  "গ্রাহকের মেসেজে keyword মিললে নিজে থেকে এই উত্তর যায়।": "Automatically respond to matching customer messages.",
+  "ওপরের ‘নতুন নিয়ম’ বোতাম দিয়ে প্রথমটা যোগ করুন।": "Add the first one with the “New rule” button above.",
 };
