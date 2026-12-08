@@ -37,9 +37,16 @@ export const aiConfig = z.object({
   maxRepliesPerHour: z.number().int().min(1).max(60).default(6),
 });
 
-export const DEFAULT_CONSENT_TEXT = "আমাদের নতুন কোর্স, ভর্তি ও অফারের খবর WhatsApp-এ পেতে চান?";
-export const DEFAULT_CONSENT_YES = "হ্যাঁ, পেতে চাই";
+export const DEFAULT_CONSENT_TEXT = "সাইমুম শিল্পীগোষ্ঠীর নতুন কোর্স, ভর্তির তথ্য আর বিশেষ খবর মাঝে মাঝে WhatsApp-এ পাঠাতে পারি?";
+export const DEFAULT_CONSENT_YES = "হ্যাঁ, পাঠান";
 export const DEFAULT_CONSENT_NO = "না, ধন্যবাদ";
+export const DEFAULT_CONSENT_HEADER = "নতুন কোর্স ও ভর্তির খবর";
+export const DEFAULT_CONSENT_FOOTER = "যেকোনো সময় STOP লিখে বন্ধ করতে পারবেন";
+export const DEFAULT_CONSENT_YES_REPLY = "ধন্যবাদ! এখন থেকে নতুন কোর্স ও ভর্তির খবর আপনাকে পাঠাব। বন্ধ করতে চাইলে যেকোনো সময় STOP লিখুন।";
+export const DEFAULT_CONSENT_NO_REPLY = "ঠিক আছে, ধন্যবাদ! আমরা এমন খবর পাঠাব না।";
+/** The question waits until the conversation has been quiet this long. */
+export const DEFAULT_CONSENT_DELAY_MINUTES = 30;
+export const MAX_CONSENT_DELAY_MINUTES = 12 * 60;
 
 /** Button ids of the consent question; a tap comes back as an interactive reply with this id. */
 export const CONSENT_YES_ID = "consent_yes";
@@ -48,11 +55,28 @@ export const CONSENT_NO_ID = "consent_no";
 /** Meta: a reply button title is at most 20 characters. */
 const buttonTitle = z.string().trim().min(1).max(20);
 
+/** Meta: header and footer text of an interactive message are at most 60 characters. Empty = none. */
+const shortLine = z.string().trim().max(60);
+
 export const consentConfig = z.object({
   text: text.default(DEFAULT_CONSENT_TEXT),
   yes: buttonTitle.default(DEFAULT_CONSENT_YES),
   no: buttonTitle.default(DEFAULT_CONSENT_NO),
+  header: shortLine.default(DEFAULT_CONSENT_HEADER),
+  footer: shortLine.default(DEFAULT_CONSENT_FOOTER),
+  /** Sent when the customer taps "yes" / "no". */
+  yesReply: text.default(DEFAULT_CONSENT_YES_REPLY),
+  noReply: text.default(DEFAULT_CONSENT_NO_REPLY),
+  delayMinutes: z.number().int().min(0).max(MAX_CONSENT_DELAY_MINUTES).default(DEFAULT_CONSENT_DELAY_MINUTES),
 });
+
+/** "yes" / "no" when this WhatsApp message (its stored raw payload) is a tap on the consent buttons. */
+export function consentTapOf(raw: unknown): "yes" | "no" | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { interactive?: { button_reply?: { id?: unknown } }; button?: { payload?: unknown } };
+  const id = r.interactive?.button_reply?.id ?? r.button?.payload;
+  return id === CONSENT_YES_ID ? "yes" : id === CONSENT_NO_ID ? "no" : null;
+}
 
 export type WelcomeConfig = z.infer<typeof welcomeConfig>;
 export type KeywordConfig = z.infer<typeof keywordConfig>;

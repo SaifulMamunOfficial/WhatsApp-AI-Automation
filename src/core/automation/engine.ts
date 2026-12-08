@@ -41,7 +41,9 @@ export type NoReplyReason =
   /** Waiting a few minutes for a person to answer first (run.ts). */
   | "waiting_for_human"
   /** The customer wrote again; the newer message gets the answer (run.ts). */
-  | "newer_message";
+  | "newer_message"
+  /** A tap on the broadcast-consent buttons: confirmed, not answered by the bot (run.ts). */
+  | "consent_reply";
 
 /** After-hours notices are sent at most this often per conversation. */
 export const OFFICE_REPLY_COOLDOWN_MS = 12 * 60 * 60 * 1000;

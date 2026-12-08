@@ -287,7 +287,7 @@ describe("waiting for a person, then the bot (paused conversations)", () => {
     const { deps } = setup(T);
     const c = (await conv()).id;
     await processNewInbound(t.db, deps, [{ conversationId: c, messageExternalId: "w9" }]);
-    const jobs = await t.db.select().from(schema.jobs);
+    const jobs = (await t.db.select().from(schema.jobs)).filter((j) => j.queue === "automation");
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({ queue: "automation", payload: { conversationId: c, messageExternalId: "w9" } });
     expect(jobs[0].runAt).toEqual(new Date(T.getTime() + 4 * M));

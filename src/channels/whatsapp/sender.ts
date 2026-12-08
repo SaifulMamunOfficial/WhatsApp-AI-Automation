@@ -130,7 +130,7 @@ export async function sendWhatsAppReaction(
  * inbound interactive message whose button_reply.id is the button id. Free-form: 24h window only.
  */
 export async function sendWhatsAppButtons(
-  input: Omit<SendTextInput, "humanAgent"> & { buttons: { id: string; title: string }[] },
+  input: Omit<SendTextInput, "humanAgent"> & { buttons: { id: string; title: string }[]; header?: string; footer?: string },
   opts: WhatsAppSenderOptions = {},
 ): Promise<SendResult> {
   const version = opts.graphVersion ?? process.env.META_GRAPH_VERSION ?? "v23.0";
@@ -144,7 +144,9 @@ export async function sendWhatsAppButtons(
       type: "interactive",
       interactive: {
         type: "button",
+        ...(input.header ? { header: { type: "text", text: input.header } } : {}),
         body: { text: input.text },
+        ...(input.footer ? { footer: { text: input.footer } } : {}),
         action: { buttons: input.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) },
       },
     }),

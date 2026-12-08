@@ -16,6 +16,7 @@ import { enqueue, type Handlers } from "./queue";
 export const AUTOMATION_QUEUE = "automation";
 export const MEDIA_QUEUE = "media";
 export const PROFILE_QUEUE = "profile";
+export const CONSENT_QUEUE = "consent";
 
 const automationPayload = z.object({ conversationId: z.uuid(), messageExternalId: z.string().min(1) });
 const mediaPayload = z.object({ mediaId: z.uuid() });
@@ -33,7 +34,7 @@ export async function botAlreadyReplied(db: Db, conversationId: string, messageE
   return !!reply;
 }
 
-export function automationHandler(database: Db = db, deps: RunDeps = { send: { adapterFor: getAdapter } }, log: (msg: string, err?: unknown) => void = (m, e) => console.error(`[automation] ${m}`, e), consentDeps: ConsentDeps = {}) {
+export function automationHandler(database: Db = db, deps: RunDeps = { send: { adapterFor: getAdapter } }, log: (msg: string, err?: unknown) => void = (m, e) => console.error(`[automation] ${m}`, e)) {
   return async (payload: unknown): Promise<void> => {
     const p = automationPayload.safeParse(payload);
     if (!p.success) return; // malformed: retrying cannot fix it
@@ -49,9 +50,20 @@ export function automationHandler(database: Db = db, deps: RunDeps = { send: { a
         return;
       }
     }
-    // After the reply: ask once whether they want broadcasts (claims the contact, so safe on retry).
-    const consent = await askConsentIfDue(database, consentDeps, p.data);
-    if (!consent.asked && consent.reason === "send_failed") log(`consent question not sent: ${consent.error}`);
+    // Later, once the conversation has gone quiet: ask whether they want broadcasts.
+    await enqueue(database, CONSENT_QUEUE, p.data);
+  };
+}
+
+/** The one-time broadcast question; comes back later while the conversation is not yet quiet. */
+export function consentHandler(database: Db = db, deps: ConsentDeps = {}, log: (msg: string, err?: unknown) => void = (m, e) => console.error(`[consent] ${m}`, e)) {
+  return async (payload: unknown): Promise<void> => {
+    const p = automationPayload.safeParse(payload);
+    if (!p.success) return;
+    // Claims the contact before sending, so a retry never asks twice.
+    const r = await askConsentIfDue(database, deps, p.data);
+    if (!r.asked && r.reason === "not_yet") await enqueue(database, CONSENT_QUEUE, p.data, { runAt: r.dueAt });
+    if (!r.asked && r.reason === "send_failed") log(`consent question not sent: ${r.error}`);
   };
 }
 
@@ -75,5 +87,5 @@ export function profileHandler(database: Db = db, deps: ProfileDeps = {}) {
 }
 
 export function defaultHandlers(): Handlers {
-  return { [AUTOMATION_QUEUE]: automationHandler(), [MEDIA_QUEUE]: mediaHandler(), [PROFILE_QUEUE]: profileHandler() };
+  return { [AUTOMATION_QUEUE]: automationHandler(), [MEDIA_QUEUE]: mediaHandler(), [PROFILE_QUEUE]: profileHandler(), [CONSENT_QUEUE]: consentHandler() };
 }

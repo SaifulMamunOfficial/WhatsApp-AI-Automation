@@ -98,6 +98,11 @@ export async function saveConsentAction(formData: FormData): Promise<void> {
     text: String(formData.get("text") ?? ""),
     yes: String(formData.get("yes") ?? ""),
     no: String(formData.get("no") ?? ""),
+    header: String(formData.get("header") ?? ""),
+    footer: String(formData.get("footer") ?? ""),
+    yesReply: String(formData.get("yesReply") ?? ""),
+    noReply: String(formData.get("noReply") ?? ""),
+    delayMinutes: Number(formData.get("delayMinutes") ?? ""),
     enabled: formData.get("enabled") === "on",
   });
   done();

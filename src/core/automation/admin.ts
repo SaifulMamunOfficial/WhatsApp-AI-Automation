@@ -34,13 +34,17 @@ export async function saveSimpleAutomation(
 }
 
 /** The one-time "do you want broadcasts?" question (WhatsApp): its text, button titles and switch. */
-export async function saveConsentAutomation(db: Db, input: { text: string; yes: string; no: string; enabled: boolean }): Promise<AdminResult> {
-  const parsed = consentConfig.safeParse({ text: input.text, yes: input.yes, no: input.no });
-  if (!parsed.success) return { ok: false, error: "প্রশ্ন ১–১০০০ অক্ষর আর প্রতিটা বোতাম ১–২০ অক্ষরের হতে হবে।" };
+export async function saveConsentAutomation(
+  db: Db,
+  input: { text: string; yes: string; no: string; enabled: boolean; header?: string; footer?: string; yesReply?: string; noReply?: string; delayMinutes?: number },
+): Promise<AdminResult> {
+  const { enabled, ...fields } = input;
+  const parsed = consentConfig.safeParse(fields);
+  if (!parsed.success) return { ok: false, error: "প্রশ্ন ও উত্তর ১–১০০০ অক্ষর, প্রতিটা বোতাম ১–২০ অক্ষর, শিরোনাম ও নিচের লেখা সর্বোচ্চ ৬০ অক্ষর, আর অপেক্ষা ০–৭২০ মিনিট হতে হবে।" };
   const a = schema.automations;
   const [existing] = await db.select({ id: a.id }).from(a).where(and(eq(a.kind, "consent"), isNull(a.channelId))).limit(1);
-  if (existing) await db.update(a).set({ config: parsed.data, enabled: input.enabled, updatedAt: new Date() }).where(eq(a.id, existing.id));
-  else await db.insert(a).values({ kind: "consent", name: "broadcast consent", config: parsed.data, enabled: input.enabled });
+  if (existing) await db.update(a).set({ config: parsed.data, enabled, updatedAt: new Date() }).where(eq(a.id, existing.id));
+  else await db.insert(a).values({ kind: "consent", name: "broadcast consent", config: parsed.data, enabled });
   return { ok: true };
 }
 

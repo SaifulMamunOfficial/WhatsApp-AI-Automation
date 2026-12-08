@@ -8,7 +8,7 @@ import { addKeywordAction, deleteAutomationAction, updateKeywordAction, saveCons
 import { botModeOf, type BotMode } from "@/core/automation/bot-mode";
 import { getBotName, MAX_BOT_NAME_CHARS } from "@/core/automation/bot-name";
 import { getHumanWaitMinutes, MAX_HUMAN_WAIT_MINUTES } from "@/core/automation/bot-resume";
-import { DEFAULT_CONSENT_NO, DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_YES, parseAutomation, type KeywordMedia } from "@/core/automation/config";
+import { consentConfig, MAX_CONSENT_DELAY_MINUTES, parseAutomation, type KeywordMedia } from "@/core/automation/config";
 import { officeHoursFromEnv } from "@/core/automation/office-hours";
 import { KEYWORD_FORM_ERRORS } from "@/core/automation/keyword-media";
 import { db } from "@/db";
@@ -86,7 +86,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const office = parsed.find((p) => p.a?.kind === "office_hours" && p.row.channelId === null);
   const keywords = parsed.filter((p) => p.a?.kind === "keyword");
   const consentRow = parsed.find((p) => p.a?.kind === "consent" && p.row.channelId === null);
-  const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : { text: DEFAULT_CONSENT_TEXT, yes: DEFAULT_CONSENT_YES, no: DEFAULT_CONSENT_NO };
+  const consent = consentRow?.a?.kind === "consent" ? consentRow.a.config : consentConfig.parse({});
   const consentOn = !!consentRow?.row.enabled;
   const waitMinutes = await getHumanWaitMinutes(db);
   const botName = await getBotName(db);
@@ -211,12 +211,18 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               <Badge tone={consentOn ? "success" : "neutral"}>{consentOn ? t("চালু") : t("বন্ধ আছে")}</Badge>
             </div>
             <p className="text-sm text-muted">
-              {t("WhatsApp-এ গ্রাহক প্রথম মেসেজ দিলে একবার দুটো বোতামসহ এই প্রশ্ন যায়। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।")}
+              {t("WhatsApp-এ কথোপকথন থেমে গেলে (গ্রাহকের শেষ মেসেজের নির্দিষ্ট মিনিট পরে) একবার দুটো বোতামসহ এই প্রশ্ন যায়; গ্রাহক মানুষের অপেক্ষায় থাকলে বা কেউ কথা বলতে থাকলে যায় না। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না, আর দুটোতেই নিচের উত্তর যায়; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।")}
             </p>
             {/* key: React resets the form after the action, so remount when the saved values change */}
-            <form key={`${consent.text}|${consent.yes}|${consent.no}|${consentOn}`} action={saveConsentAction} className="space-y-3">
+            <form key={JSON.stringify([consent, consentOn])} action={saveConsentAction} className="space-y-3">
+              <Field label={t("শিরোনাম (ঐচ্ছিক, সর্বোচ্চ ৬০ অক্ষর)")}>
+                <input name="header" maxLength={60} defaultValue={consent.header} className={fieldClass} />
+              </Field>
               <Field label={t("প্রশ্ন")}>
                 <textarea name="text" rows={3} maxLength={1000} required defaultValue={consent.text} className={fieldClass} />
+              </Field>
+              <Field label={t("নিচের ছোট লেখা (ঐচ্ছিক, সর্বোচ্চ ৬০ অক্ষর)")}>
+                <input name="footer" maxLength={60} defaultValue={consent.footer} className={fieldClass} />
               </Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t("“হ্যাঁ” বোতাম (সর্বোচ্চ ২০ অক্ষর)")}>
@@ -226,6 +232,15 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                   <input name="no" maxLength={20} required defaultValue={consent.no} className={fieldClass} />
                 </Field>
               </div>
+              <Field label={t("“হ্যাঁ” চাপলে উত্তর")}>
+                <textarea name="yesReply" rows={2} maxLength={1000} required defaultValue={consent.yesReply} className={fieldClass} />
+              </Field>
+              <Field label={t("“না” চাপলে উত্তর")}>
+                <textarea name="noReply" rows={2} maxLength={1000} required defaultValue={consent.noReply} className={fieldClass} />
+              </Field>
+              <Field label={t("কথোপকথন থামার কত মিনিট পরে জিজ্ঞেস করবে")}>
+                <input name="delayMinutes" type="number" min={0} max={MAX_CONSENT_DELAY_MINUTES} required defaultValue={consent.delayMinutes} className={fieldClass} />
+              </Field>
               <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
                 <input type="checkbox" name="enabled" defaultChecked={consentOn} className="size-4" /> {t("চালু")}
               </label>

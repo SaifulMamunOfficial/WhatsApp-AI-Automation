@@ -13,8 +13,8 @@ import { parseAutomation, type Automation } from "./config";
 import { botDueAt, getHumanWaitMinutes, humanRepliedSince, liftPause, newerCustomerMessage } from "./bot-resume";
 import { enqueue } from "@/core/jobs/queue";
 import { getBotName } from "./bot-name";
+import { consentTapReply } from "./consent";
 import { recordAiError } from "@/core/ai/last-error";
-import { askConsentIfDue } from "./consent";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
 import type { Holiday } from "./holiday-rules";
@@ -57,6 +57,14 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
     .limit(1);
   if (!row) return { decision: { action: "none", reason: "not_found" } };
   const { message, channel } = row;
+
+  // A tap on the consent buttons is an answer to our question, not something for the bot or the AI.
+  if (channel.type === "whatsapp" && message.direction === "inbound" && message.source === "api") {
+    const confirmation = await consentTapReply(db, message);
+    if (confirmation) {
+      return { decision: { action: "none", reason: "consent_reply" }, sent: await sendReply(db, deps.send, { conversationId: row.conversation.id, text: confirmation, sender: "bot" }) };
+    }
+  }
 
   const now = deps.now?.() ?? new Date();
   const waitMinutes = deps.humanWaitMinutes ?? (await getHumanWaitMinutes(db));
@@ -273,10 +281,10 @@ export async function processNewInbound(db: Db, deps: RunDeps, list: NewInbound[
       log("automation failed", err);
     }
     try {
-      const consent = await askConsentIfDue(db, {}, target);
-      if (!consent.asked && consent.reason === "send_failed") log(`consent question not sent: ${consent.error}`);
+      // The broadcast question waits until the conversation is quiet ("consent" = CONSENT_QUEUE).
+      await enqueue(db, "consent", target);
     } catch (err) {
-      log("consent question failed", err);
+      log("consent question not queued", err);
     }
   }
 }
