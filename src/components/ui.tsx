@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageCircle, MessagesSquare, XCircle, Zap } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Info, MessageCircle, XCircle, Zap } from "lucide-react";
+import { LogoGlyph } from "@/components/logo-glyph";
 
 // Shared UI kit ("Soft UI Evolution"). Pages compose these instead of repeating Tailwind
 // strings, so the whole app changes from one place. Server components unless noted.
@@ -9,17 +10,14 @@ export const cn = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 // ---- brand ----------------------------------------------------------------------------
 
-/** The product mark: a gradient tile with a chat icon. */
+/** The product mark: an orange tile with the Saimum speech-bubble "S" (see logo-glyph.tsx). */
 export function LogoMark({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-xl bg-logo text-logo-glyph shadow-card",
-        size === "lg" ? "size-14 rounded-2xl" : "size-9",
-      )}
+      className={cn("inline-flex shrink-0 items-center justify-center bg-logo shadow-card", size === "lg" ? "size-14 rounded-2xl" : "size-9 rounded-xl")}
     >
-      <MessagesSquare className={size === "lg" ? "size-7" : "size-[18px]"} strokeWidth={2.2} />
+      <LogoGlyph />
     </span>
   );
 }

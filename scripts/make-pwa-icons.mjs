@@ -1,5 +1,5 @@
 // Builds the installable-app icons in public/icons/ from the app's logo mark
-// (the orange tile with the "messages-square" glyph, as drawn by <LogoMark /> in src/components/ui.tsx).
+// (the orange tile with the speech-bubble "S", as drawn by <LogoMark /> in src/components/ui.tsx).
 // Run once after changing the logo: `node scripts/make-pwa-icons.mjs` (uses sharp, which Next.js ships).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,11 +9,9 @@ const OUT = join(import.meta.dirname, "..", "public", "icons");
 const LOGO = "#FF6A13"; // --logo
 const GLYPH = "#1B1A17"; // --logo-glyph
 
-// lucide "messages-square" (24x24 grid)
-const PATHS = [
-  "M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z",
-  "M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1",
-];
+// The bubble + "S" paths from src/components/logo-glyph.tsx (64x64 grid; keep the two in step).
+const BUBBLE = "M32 12H34C41 12 46 17 46 24V30C46 37 41 42 34 42H27.5L21 49.5V42.5C16.5 40.5 14 36 14 30V24C14 17 19 12 26 12Z";
+const S = "M37.5 22.2C36.4 20.4 34.4 19.5 32 19.5C28.6 19.5 26.6 21.2 26.6 23.5C26.6 28 37.4 26.4 37.4 31.6C37.4 34.3 35.2 36 32 36C29.5 36 27.6 35 26.5 33.2";
 
 /**
  * @param size   output size in px
@@ -21,14 +19,15 @@ const PATHS = [
  * @param radius corner radius as a share of the icon (0 = full-bleed square, for maskable/apple icons)
  */
 function svg(size, glyph, radius) {
-  const g = size * glyph;
-  const off = (size - g) / 2;
-  const scale = g / 24;
+  // The glyph grid is 64 wide; glyph = 1 fills the tile exactly, as in the app.
+  const scale = (size * glyph) / 64;
+  const off = (size - size * glyph) / 2;
   const r = size * radius;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
   <rect width="${size}" height="${size}" rx="${r}" fill="${LOGO}"/>
-  <g transform="translate(${off} ${off}) scale(${scale})" fill="none" stroke="${GLYPH}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-    ${PATHS.map((d) => `<path d="${d}"/>`).join("\n    ")}
+  <g transform="translate(${off} ${off}) scale(${scale})">
+    <path d="${BUBBLE}" fill="${GLYPH}"/>
+    <path d="${S}" fill="none" stroke="${LOGO}" stroke-width="3.4" stroke-linecap="round"/>
   </g>
 </svg>`;
 }
@@ -36,15 +35,15 @@ function svg(size, glyph, radius) {
 mkdirSync(OUT, { recursive: true });
 const jobs = [
   // "any" purpose: the rounded tile, as in the app.
-  ["icon-192.png", svg(192, 0.5, 0.22)],
-  ["icon-512.png", svg(512, 0.5, 0.22)],
+  ["icon-192.png", svg(192, 1, 0.22)],
+  ["icon-512.png", svg(512, 1, 0.22)],
   // maskable: full-bleed, glyph well inside the 80% safe circle.
-  ["icon-maskable-512.png", svg(512, 0.42, 0)],
+  ["icon-maskable-512.png", svg(512, 0.78, 0)],
   // iOS adds its own rounding and does not like transparency.
-  ["apple-touch-icon.png", svg(180, 0.5, 0)],
+  ["apple-touch-icon.png", svg(180, 1, 0)],
 ];
 for (const [name, s] of jobs) {
   await sharp(Buffer.from(s)).png().toFile(join(OUT, name));
 }
-writeFileSync(join(OUT, "icon.svg"), svg(512, 0.5, 0.22));
+writeFileSync(join(OUT, "icon.svg"), svg(512, 1, 0.22));
 console.log(`wrote ${jobs.length + 1} icons to ${OUT}`);

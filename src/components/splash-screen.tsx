@@ -1,4 +1,4 @@
-import { MessagesSquare } from "lucide-react";
+import { LogoGlyph } from "@/components/logo-glyph";
 
 /**
  * Full-screen splash shown while the signed-in shell loads (the session check and first data).
@@ -15,8 +15,8 @@ export function SplashScreen() {
         <div className="relative flex size-36 items-center justify-center">
           <span aria-hidden className="splash-ripple" />
           <span aria-hidden className="splash-ripple splash-ripple-late" />
-          <span aria-hidden className="splash-tile relative inline-flex size-20 items-center justify-center rounded-[26px] text-logo-glyph">
-            <MessagesSquare className="size-10" strokeWidth={2.1} />
+          <span aria-hidden className="splash-tile relative inline-flex size-20 items-center justify-center rounded-[26px]">
+            <LogoGlyph animated />
             <span className="splash-typing absolute -right-2 -top-2 flex h-6 items-center gap-[3px] rounded-full border border-border bg-surface px-2 shadow-card">
               <i />
               <i />
@@ -25,10 +25,10 @@ export function SplashScreen() {
           </span>
         </div>
 
-        <p className="mt-4 text-[26px] font-extrabold tracking-tight text-fg">
+        <p className="splash-name mt-4 text-[26px] font-extrabold tracking-tight text-fg">
           Saimum <span className="text-brand">CRM</span>
         </p>
-        <p className="mt-1 flex items-center gap-2 text-sm font-medium text-muted">
+        <p className="splash-sub mt-1 flex items-center gap-2 text-sm font-medium text-muted">
           <span aria-hidden className="size-2 rounded-full bg-whatsapp-dot" />
           WhatsApp
           <span aria-hidden className="text-border-strong">·</span>
