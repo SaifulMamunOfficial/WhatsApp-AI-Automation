@@ -101,17 +101,20 @@ async function ChannelsContent() {
                         <dt className="text-muted">{t("কন্টাক্ট সিঙ্ক:")}</dt>
                         <dd className="flex flex-wrap items-center gap-2">
                           {s.contactsRequestedAt ? t("চাওয়া হয়েছে · {n}টি এসেছে", { n: num(s.contactsSyncedCount) }) : t("চাওয়া হয়নি")}
-                          {!s.contactsRequestedAt && <RetryButton channelId={c.id} type="smb_app_state_sync" />}
+                          {!s.contactsRequestedAt && syncOpen(s.onboardedAt) && <RetryButton channelId={c.id} type="smb_app_state_sync" />}
                         </dd>
                         <dt className="text-muted">{t("Chat history:")}</dt>
                         <dd className="flex flex-wrap items-center gap-2">
                           {t(HISTORY_LABEL[s.historyStatus])}
                           {s.historyStatus !== "not_requested" && s.historyStatus !== "declined" && " · " + num(s.historyProgress) + "% · " + t("{n}টি মেসেজ", { n: num(s.historyMessageCount) })}
-                          {!s.historyRequestedAt && <RetryButton channelId={c.id} type="history" />}
+                          {!s.historyRequestedAt && syncOpen(s.onboardedAt) && <RetryButton channelId={c.id} type="history" />}
                         </dd>
                       </dl>
                     )}
-                    {s?.lastError && <Alert tone="danger">{t(s.lastError)}</Alert>}
+                    {s && !syncOpen(s.onboardedAt) && (!s.contactsRequestedAt || !s.historyRequestedAt) && (
+                      <p className="text-xs text-muted">{t("সংযোগের ২৪ ঘণ্টা পার হয়েছে, তাই এই নম্বরে আর সিঙ্ক চাওয়া যাবে না।")}</p>
+                    )}
+                    {s?.lastError && !(s.lastError === SYNC_EXPIRED_ERROR && !syncOpen(s.onboardedAt)) && <Alert tone="danger">{t(s.lastError)}</Alert>}
                   </Card>
                 </li>
               );
@@ -150,6 +153,13 @@ async function ChannelsContent() {
       </section>
     </PageShell>
   );
+}
+
+const SYNC_EXPIRED_ERROR = "২৪ ঘণ্টা পার; sync চাওয়া যাবে না। নম্বর offboard করে আবার সংযুক্ত করতে হবে।";
+
+/** Meta allows the contact and history sync only within 24 hours of the signup. */
+function syncOpen(onboardedAt: Date): boolean {
+  return Date.now() - onboardedAt.getTime() <= 24 * 60 * 60 * 1000;
 }
 
 async function RetryButton({ channelId, type }: { channelId: string; type: "smb_app_state_sync" | "history" }) {

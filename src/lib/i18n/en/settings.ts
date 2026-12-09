@@ -289,4 +289,7 @@ export const settings: Record<string, string> = {
   "এই লেখার সাথে কোনো নিয়ম মেলেনি।": "No rule matches this search.",
   "গ্রাহকের মেসেজে keyword মিললে নিজে থেকে এই উত্তর যায়।": "Automatically respond to matching customer messages.",
   "ওপরের ‘নতুন নিয়ম’ বোতাম দিয়ে প্রথমটা যোগ করুন।": "Add the first one with the “New rule” button above.",
+  "সংরক্ষণ হচ্ছে…": "Saving…",
+  "সংরক্ষিত হয়েছে": "Saved",
+  "সংযোগের ২৪ ঘণ্টা পার হয়েছে, তাই এই নম্বরে আর সিঙ্ক চাওয়া যাবে না।": "The 24 hours after connecting have passed, so sync can no longer be requested for this number.",
 };

@@ -67,18 +67,12 @@ async function Content() {
         </Alert>
       )}
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-bold">{t("ভর্তি সাইট সংযোগ")}</h2>
-          <p className="max-w-prose text-sm text-muted">{t("গ্রাহক নিজের রেজিস্ট্রেশন নম্বর/স্টুডেন্ট আইডি ও মোবাইল দিলে bot ভর্তি সাইট থেকে আবেদনের ধাপ, পেমেন্ট ও বকেয়া জানাবে। key সার্ভারে এনক্রিপ্ট করে রাখা হয়।")}</p>
-        </div>
-        <AdmissionCard {...admission} />
-      </section>
+      <AdmissionCard {...admission} />
 
       <section className="space-y-3">
         <div>
           <h2 className="text-lg font-bold">{t("পটভূমির কাজ")}</h2>
-          <p className="max-w-prose text-sm text-muted">{t("bot-এর উত্তর, AI আর ফাইল নামানোর কাজ এই তালিকায় জমা থাকে, সার্ভার রিস্টার্ট হলেও হারায় না। ব্যর্থ হলে নিজে থেকে কয়েকবার আবার চেষ্টা হয়।")}</p>
+          <p className="text-sm text-muted">{t("bot-এর উত্তর, AI আর ফাইল নামানোর কাজ এই তালিকায় জমা থাকে, সার্ভার রিস্টার্ট হলেও হারায় না। ব্যর্থ হলে নিজে থেকে কয়েকবার আবার চেষ্টা হয়।")}</p>
         </div>
         <Card className="space-y-3 p-4 sm:p-5">
           <div className="flex flex-wrap gap-2">

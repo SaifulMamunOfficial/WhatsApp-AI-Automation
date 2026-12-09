@@ -46,7 +46,7 @@ export function ProviderTable({ providers }: { providers: ProviderView[] }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">{t("AI provider ও API key")}</h2>
-          <p className="max-w-prose text-sm text-muted">{t("Key সার্ভারে এনক্রিপ্ট করে রাখা হয় এবং এখানে আর কখনো দেখানো হয় না (শুধু শেষ ৪ অক্ষর)। একবারে একটাই provider চালু থাকে।")}</p>
+          <p className="text-sm text-muted">{t("Key সার্ভারে এনক্রিপ্ট করে রাখা হয় এবং এখানে আর কখনো দেখানো হয় না (শুধু শেষ ৪ অক্ষর)। একবারে একটাই provider চালু থাকে।")}</p>
         </div>
         {configured.length > 0 && addButton}
       </div>

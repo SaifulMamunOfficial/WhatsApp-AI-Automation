@@ -17,6 +17,7 @@ import { automations, channels } from "@/db/schema";
 import { Alert, Badge, Card, EmptyState, Field, PageHeader, PageShell, StatCard, buttonClass, cn, fieldClass } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
 import { KeywordSearch } from "./keyword-search";
+import { SaveButton, SaveForm } from "./save-form";
 import type { TFn } from "@/lib/i18n";
 
 export const metadata = { title: "Automation — Saimum CRM" };
@@ -68,7 +69,7 @@ function SaveRow({ enabled, t }: { enabled?: boolean; t: TFn }) {
   return (
     <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
       {enabled !== undefined ? <Toggle name="enabled" defaultChecked={enabled} label={t("চালু")} /> : <span />}
-      <button type="submit" className={buttonClass("primary", "md")}>{t("সংরক্ষণ")}</button>
+      <SaveButton>{t("সংরক্ষণ")}</SaveButton>
     </div>
   );
 }
@@ -132,11 +133,11 @@ function MessageCard({ id, title, hint, icon, kind, text, enabled, saved, t, chi
     <Block id={id} icon={icon} title={title} subtitle={hint} t={t} status={saved ? <OnOff on={enabled} t={t} /> : <Badge tone="warning">{t("এখনো লেখা হয়নি")}</Badge>}>
       {children}
       {/* key: React resets the form after the action, so remount when the saved text changes */}
-      <form key={`${text}|${enabled}`} action={saveSimpleAction} className="flex flex-1 flex-col gap-4">
+      <SaveForm resetKey={`${text}|${enabled}`} action={saveSimpleAction} className="flex flex-1 flex-col gap-4">
         <input type="hidden" name="kind" value={kind} />
         <textarea name="text" rows={4} maxLength={1000} required defaultValue={text} aria-label={title} className={fieldClass} />
         <SaveRow enabled={enabled} t={t} />
-      </form>
+      </SaveForm>
     </Block>
   );
 }
@@ -253,7 +254,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 <p className="pt-4 text-sm text-muted">{t("কোনো চ্যানেল নেই।")}</p>
               ) : (
                 // key: React resets the form after the action, so remount to show the new server values
-                <form key={chs.map((c) => botModeOf(c)).join()} action={setBotModesAction}>
+                <SaveForm resetKey={chs.map((c) => botModeOf(c)).join()} action={setBotModesAction}>
                   <ul className="divide-y divide-border">
                     {chs.map((c) => {
                       const mode = botModeOf(c);
@@ -282,14 +283,14 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     })}
                   </ul>
                   <div className="flex justify-end border-t border-border pt-4">
-                    <button type="submit" className={buttonClass("primary", "md")}>{t("চ্যানেলের সেটিং সংরক্ষণ")}</button>
+                    <SaveButton>{t("চ্যানেলের সেটিং সংরক্ষণ")}</SaveButton>
                   </div>
-                </form>
+                </SaveForm>
               )}
             </Panel>
 
             <Panel title={t("Bot-এর পরিচয় ও মানুষের হাতে দেওয়া")} subtitle={t("bot কোন নামে দেখাবে, আর মানুষের জন্য কতক্ষণ অপেক্ষা করবে।")}>
-              <form key={`${botName}|${waitMinutes}`} action={setBotPreferencesAction} className="flex flex-col gap-4 pt-4">
+              <SaveForm resetKey={`${botName}|${waitMinutes}`} action={setBotPreferencesAction} className="flex flex-col gap-4 pt-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field label={t("bot-এর নাম")} hint={t("bot-এর মেসেজের ওপরে ইনবক্সে দেখায়, আর AI গ্রাহককে এই নামে নিজের পরিচয় দেয়।")}>
                     <input name="name" required maxLength={MAX_BOT_NAME_CHARS} defaultValue={botName} className={fieldClass} />
@@ -303,9 +304,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                   {t("‘মানুষ দরকার’ চিহ্নিত কথোপকথনে bot কখনো দায়িত্ব নেয় না।")}
                 </p>
                 <div className="flex justify-end border-t border-border pt-4">
-                  <button type="submit" className={buttonClass("primary", "md")}>{t("পছন্দ সংরক্ষণ")}</button>
+                  <SaveButton>{t("পছন্দ সংরক্ষণ")}</SaveButton>
                 </div>
-              </form>
+              </SaveForm>
             </Panel>
 
             <details className="group rounded-2xl border border-border bg-surface-2/50 text-sm">
@@ -386,12 +387,12 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             className="lg:col-span-2 2xl:col-span-1"
             info={<p>{t("AI ভয়েস শুনতে পারে না। গ্রাহক ভয়েস পাঠালে চ্যাটে “মানুষ দরকার” চিহ্ন বসে, আর মানুষের জন্য অপেক্ষার সময়ের মধ্যে কেউ উত্তর না দিলে গ্রাহক এই বার্তা পান; পরপর কয়েকটা ভয়েসে একবারই, যতক্ষণ না কেউ উত্তর দেন। স্বাগত ও অফিস-সময়ের নোটিসের বদলে এটাই যায়।")}</p>}
           >
-            <form key={JSON.stringify(voice)} action={setVoiceReplyAction} className="flex flex-1 flex-col gap-4">
+            <SaveForm resetKey={JSON.stringify(voice)} action={setVoiceReplyAction} className="flex flex-1 flex-col gap-4">
               <Field label={t("গ্রাহককে যে বার্তা যাবে")}>
                 <textarea name="text" rows={4} maxLength={MAX_VOICE_REPLY_CHARS} required defaultValue={voice.text} className={fieldClass} />
               </Field>
               <SaveRow enabled={voice.enabled} t={t} />
-            </form>
+            </SaveForm>
           </Block>
         </div>
       )}
@@ -587,7 +588,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         info={<p>{t("WhatsApp-এ কথোপকথন থেমে গেলে (গ্রাহকের শেষ মেসেজের নির্দিষ্ট মিনিট পরে) একবার দুটো বোতামসহ এই প্রশ্ন যায়; গ্রাহক মানুষের অপেক্ষায় থাকলে বা কেউ কথা বলতে থাকলে যায় না। “হ্যাঁ” চাপলে broadcast তালিকায় আসেন, “না” চাপলে আসেন না, আর দুটোতেই নিচের উত্তর যায়; আর কখনো জিজ্ঞেস করা হয় না। bot বন্ধ থাকলেও এটা চলে, খরচ নেই।")}</p>}
       >
         {/* key: React resets the form after the action, so remount when the saved values change */}
-        <form key={JSON.stringify([consent, consentOn])} action={saveConsentAction} className="flex flex-col gap-5">
+        <SaveForm resetKey={JSON.stringify([consent, consentOn])} action={saveConsentAction} className="flex flex-col gap-5">
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="grid content-start gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
@@ -640,7 +641,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             </div>
           </div>
           <SaveRow enabled={consentOn} t={t} />
-        </form>
+        </SaveForm>
       </Block>
       )}
     </PageShell>
