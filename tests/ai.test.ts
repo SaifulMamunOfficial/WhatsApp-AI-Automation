@@ -54,6 +54,15 @@ describe("toTurns", () => {
   });
 });
 
+describe("buildSystemPrompt reasoning rules", () => {
+  it("lets the model reason over the knowledge base but keeps risky topics exact", () => {
+    const p = buildSystemPrompt([{ id: "1", title: "t", content: "c" }], "বট", { channel: "whatsapp" });
+    expect(p).toContain("ভেবে উত্তর দাও");
+    expect(p).toContain(`বর্তমান সাল ${new Date().getFullYear()}`);
+    expect(p).toContain("ঝুঁকির বিষয়ে");
+  });
+});
+
 describe("parseAiReply", () => {
   it("accepts plain JSON and fenced JSON with chatter around it", () => {
     expect(parseAiReply('{"answer":"৫০০০ টাকা","handoff":false,"reason":"kb"}')).toEqual({ kind: "answer", text: "৫০০০ টাকা" });
@@ -64,6 +73,11 @@ describe("parseAiReply", () => {
     expect(parseAiReply('{"answer":null,"handoff":true,"reason":"জানা নেই"}')).toEqual({ kind: "handoff", reason: "জানা নেই" });
     expect(parseAiReply('{"answer":"ok","handoff":true}')).toMatchObject({ kind: "handoff" });
     expect(parseAiReply('{"answer":"","handoff":false}')).toMatchObject({ kind: "handoff", reason: "empty_answer" });
+    // A "no answer, a representative will contact you" text written as an answer is a handoff in disguise.
+    expect(parseAiReply('{"answer":"এই প্রশ্নের উত্তর নেই। প্রতিনিধিকে জানানো হয়েছে।","handoff":false}')).toMatchObject({
+      kind: "handoff",
+      reason: "answer_mentions_representative",
+    });
     expect(parseAiReply(`{"answer":"${"ক".repeat(2001)}","handoff":false}`)).toMatchObject({ kind: "handoff", reason: "answer_too_long" });
     for (const bad of ["", "no json", "{broken", '{"answer": 5, "handoff": false}', "[]"]) {
       expect(parseAiReply(bad).kind).toBe("handoff");
