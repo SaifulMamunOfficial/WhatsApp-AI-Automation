@@ -159,6 +159,9 @@ export async function testAdmission(db: Db, fetchImpl: typeof fetch = fetch): Pr
     const m = e instanceof Error ? e.message : "";
     if (m.endsWith("401")) return { ok: false, error: "সাইট key গ্রহণ করেনি (401)। key মিলিয়ে দেখুন।" };
     if (m.endsWith("503")) return { ok: false, error: "সাইটে CRM_API_KEY সেট করা নেই (503)।" };
+    // the real reason (DNS, timeout, TLS, an HTTP status...) goes to the server log only: never the key, id or number
+    const cause = e instanceof Error ? (e.cause as { code?: string; message?: string } | undefined) : undefined;
+    console.error("[admission] test failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown", cause?.code ?? cause?.message ?? "");
     return { ok: false, error: "সাইটের সাথে সংযোগ হয়নি বা উত্তর অপ্রত্যাশিত।" };
   }
 }
