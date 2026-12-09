@@ -60,6 +60,7 @@ describe("buildSystemPrompt reasoning rules", () => {
     expect(p).toContain("ভেবে উত্তর দাও");
     expect(p).toContain(`বর্তমান সাল ${new Date().getFullYear()}`);
     expect(p).toContain("ঝুঁকির বিষয়ে");
+    expect(p).toContain("যতটুকু জানতে চেয়েছেন শুধু ততটুকু");
   });
 });
 
