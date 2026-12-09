@@ -17,11 +17,6 @@ export function SplashScreen() {
           <span aria-hidden className="splash-ripple splash-ripple-late" />
           <span aria-hidden className="splash-tile relative inline-flex size-20 items-center justify-center rounded-[26px]">
             <LogoGlyph animated />
-            <span className="splash-typing absolute -right-2 -top-2 flex h-6 items-center gap-[3px] rounded-full border border-border bg-surface px-2 shadow-card">
-              <i />
-              <i />
-              <i />
-            </span>
           </span>
         </div>
 

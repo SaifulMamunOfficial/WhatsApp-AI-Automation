@@ -1,5 +1,5 @@
 // Builds the installable-app icons in public/icons/ from the app's logo mark
-// (the orange tile with the speech-bubble "S", as drawn by <LogoMark /> in src/components/ui.tsx).
+// (the orange tile with the arch speech bubble, as drawn by <LogoMark /> in src/components/ui.tsx).
 // Run once after changing the logo: `node scripts/make-pwa-icons.mjs` (uses sharp, which Next.js ships).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,11 +7,10 @@ import sharp from "sharp";
 
 const OUT = join(import.meta.dirname, "..", "public", "icons");
 const LOGO = "#FF6A13"; // --logo
-const GLYPH = "#1B1A17"; // --logo-glyph
 
-// The bubble + "S" paths from src/components/logo-glyph.tsx (64x64 grid; keep the two in step).
-const BUBBLE = "M32 12H34C41 12 46 17 46 24V30C46 37 41 42 34 42H27.5L21 49.5V42.5C16.5 40.5 14 36 14 30V24C14 17 19 12 26 12Z";
-const S = "M37.5 22.2C36.4 20.4 34.4 19.5 32 19.5C28.6 19.5 26.6 21.2 26.6 23.5C26.6 28 37.4 26.4 37.4 31.6C37.4 34.3 35.2 36 32 36C29.5 36 27.6 35 26.5 33.2";
+// The arch-bubble + dots from src/components/logo-glyph.tsx (64x64 grid; keep the two in step).
+const BUBBLE = "M14 50V30A18 18 0 0 1 50 30V40A10 10 0 0 1 40 50Z";
+const DOTS = [25, 32, 39];
 
 /**
  * @param size   output size in px
@@ -26,8 +25,8 @@ function svg(size, glyph, radius) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
   <rect width="${size}" height="${size}" rx="${r}" fill="${LOGO}"/>
   <g transform="translate(${off} ${off}) scale(${scale})">
-    <path d="${BUBBLE}" fill="${GLYPH}"/>
-    <path d="${S}" fill="none" stroke="${LOGO}" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="${BUBBLE}" fill="#ffffff"/>
+    ${DOTS.map((x) => `<circle cx="${x}" cy="32" r="2.8" fill="${LOGO}"/>`).join("")}
   </g>
 </svg>`;
 }
