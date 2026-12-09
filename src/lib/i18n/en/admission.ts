@@ -1,0 +1,25 @@
+// Admission-site connection (Configuration card, inbox chip) and its messages.
+export const admission: Record<string, string> = {
+  "শিক্ষার্থী": "Student",
+  "আবেদনকারী": "Applicant",
+  "{amount} টাকা বাকি": "{amount} taka due",
+  "পেমেন্ট সম্পূর্ণ": "Payment complete",
+  "{n} মাস বাকি, {amount} টাকা": "{n} months due, {amount} taka",
+  "বকেয়া নেই": "Nothing due",
+  "ভর্তি সাইট থেকে যাচাই: {time}": "Checked with the admission site: {time}",
+  "সাইটের ঠিকানা": "Site address",
+  "সেভ করা আছে (…{hint})। বদলাতে চাইলে নতুনটা লিখুন, নইলে ফাঁকা রাখুন।": "Saved (…{hint}). Type a new one to change it, or leave blank to keep it.",
+  "চালু: গ্রাহক রেজিস্ট্রেশন নম্বর/আইডি ও মোবাইল দিলে bot অবস্থা জানাবে": "On: the bot reports the status when a customer gives a registration number/ID and mobile",
+  "সেভ করুন": "Save",
+  "সংযোগ পরীক্ষা করুন": "Test connection",
+  "ভর্তি সাইট সংযোগ": "Admission site connection",
+  "গ্রাহক নিজের রেজিস্ট্রেশন নম্বর/স্টুডেন্ট আইডি ও মোবাইল দিলে bot ভর্তি সাইট থেকে আবেদনের ধাপ, পেমেন্ট ও বকেয়া জানাবে। key সার্ভারে এনক্রিপ্ট করে রাখা হয়।":
+    "When a customer gives their registration number/student ID and mobile, the bot tells them the application stage, payment and dues from the admission site. The key is stored encrypted on the server.",
+  "সাইটের ঠিকানা ঠিক নয় (https:// দিয়ে শুরু)।": "The site address is not valid (must start with https://).",
+  "API key ঠিক নয় (ফাঁকা ছাড়া অন্তত ৩২ অক্ষর)।": "The API key is not valid (at least 32 characters, no spaces).",
+  "আগে API key দিন, তারপর চালু করুন।": "Enter an API key first, then switch it on.",
+  "আগে সেভ করে সংযোগ চালু করুন।": "Save and switch the connection on first.",
+  "সাইট key গ্রহণ করেনি (401)। key মিলিয়ে দেখুন।": "The site rejected the key (401). Check that it matches.",
+  "সাইটে CRM_API_KEY সেট করা নেই (503)।": "CRM_API_KEY is not set on the site (503).",
+  "সাইটের সাথে সংযোগ হয়নি বা উত্তর অপ্রত্যাশিত।": "Could not reach the site, or the answer was unexpected.",
+};

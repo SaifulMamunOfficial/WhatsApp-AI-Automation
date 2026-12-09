@@ -22,6 +22,7 @@ const NOT_UI = [
   "core/contacts/consent.ts",
   "core/inbox/window.ts",
   "core/inbox/customer-texts.ts",
+  "core/integrations/admission/flow.ts",
 ];
 
 function walk(dir: string): string[] {

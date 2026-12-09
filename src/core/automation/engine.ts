@@ -37,6 +37,7 @@ export type Decision =
   | { action: "none"; reason: NoReplyReason };
 
 export type NoReplyReason =
+  | "admission"
   | "bot_disabled"
   | "bot_paused"
   | "office_open"

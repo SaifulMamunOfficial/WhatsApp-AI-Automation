@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { channels } from "./channels";
 
 // Customizable stages for the customer pipeline (e.g. New Lead, Interested, Customer)
@@ -34,6 +34,11 @@ export const contacts = pgTable(
     optInSource: text("opt_in_source"),
     // WhatsApp: when the customer was asked (once) whether they want broadcasts. Null = never asked.
     consentAskedAt: timestamp("consent_asked_at", { withTimezone: true }),
+    // Admission site: what the site last said about this person after they proved who they are
+    // (registration number / student ID + mobile). A snapshot for staff, never customer-edited.
+    admissionKind: text("admission_kind"),
+    admissionSnapshot: jsonb("admission_snapshot").$type<Record<string, unknown>>(),
+    admissionCheckedAt: timestamp("admission_checked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

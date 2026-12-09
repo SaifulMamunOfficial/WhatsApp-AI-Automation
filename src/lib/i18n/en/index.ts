@@ -1,3 +1,4 @@
+import { admission } from "./admission";
 import { broadcast } from "./broadcast";
 import { contacts } from "./contacts";
 import { holidays } from "./holidays";
@@ -27,4 +28,5 @@ export const EN: Record<string, string> = {
   ...contacts,
   ...broadcast,
   ...settings,
+  ...admission,
 };

@@ -9,6 +9,8 @@ import { queueSummary } from "@/core/jobs/queue";
 import { db } from "@/db";
 import { Alert, Badge, Card, PageHeader, PageShell, StatCard } from "@/components/ui";
 import { getT } from "@/lib/i18n/server";
+import { getAdmissionSettings } from "@/core/integrations/admission/client";
+import { AdmissionCard } from "./admission-card";
 import { ProviderTable, type ProviderView } from "./provider-table";
 
 export const metadata = { title: "Configuration — Saimum CRM" };
@@ -34,6 +36,7 @@ async function Content() {
   const statuses = await listProviderStatus(db);
   const jobs = await queueSummary(db);
   const lastAiError = await getLastAiError(db);
+  const admission = await getAdmissionSettings(db);
   const anyActive = statuses.some((s) => s.active && s.hasKey);
   const anyKey = statuses.some((s) => s.hasKey || s.envKey);
 
@@ -63,6 +66,14 @@ async function Content() {
           <span className="mt-1 block text-xs">{t("এমন হলে bot উত্তর দেয় না, কথোপকথনে ‘মানুষ দরকার’ চিহ্ন বসে। ‘পরীক্ষা করুন’ চেপে key ও মডেল যাচাই করুন।")}</span>
         </Alert>
       )}
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-lg font-bold">{t("ভর্তি সাইট সংযোগ")}</h2>
+          <p className="max-w-prose text-sm text-muted">{t("গ্রাহক নিজের রেজিস্ট্রেশন নম্বর/স্টুডেন্ট আইডি ও মোবাইল দিলে bot ভর্তি সাইট থেকে আবেদনের ধাপ, পেমেন্ট ও বকেয়া জানাবে। key সার্ভারে এনক্রিপ্ট করে রাখা হয়।")}</p>
+        </div>
+        <AdmissionCard {...admission} />
+      </section>
 
       <section className="space-y-3">
         <div>

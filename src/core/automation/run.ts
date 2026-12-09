@@ -15,6 +15,7 @@ import { enqueue } from "@/core/jobs/queue";
 import { getBotName } from "./bot-name";
 import { consentTapReply } from "./consent";
 import { getVoiceReplySettings } from "./voice";
+import { runAdmissionFlow } from "@/core/integrations/admission/flow";
 import { recordAiError } from "@/core/ai/last-error";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
 import { officeHoursFromEnv, type OfficeHours } from "./office-hours";
@@ -89,6 +90,17 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
   // Cheap exits before touching anything else.
   if (!channel.botEnabled || conversation.botPaused) {
     return { decision: decideAutomation([], baseCtx(row, 0, null, null, deps, false)) };
+  }
+
+  // Admission-site lookups (registration number / student ID + mobile) are answered from fixed
+  // wording, before keywords and the AI. Text only; off unless the admin connected the site.
+  if (message.type === "text" && message.body && message.source === "api" && message.direction === "inbound") {
+    try {
+      const out = await runAdmissionFlow(db, { send: deps.send, markNeedsHuman: (id) => markNeedsHuman(db, id, { pauseBot: false }) }, { conversationId: conversation.id, contactId: conversation.contactId, text: message.body });
+      if (out.handled) return { decision: { action: "none", reason: "admission" }, sent: out.sent };
+    } catch (e) {
+      console.error("admission flow failed", e instanceof Error ? e.message : "unknown");
+    }
   }
 
   const rows = await db

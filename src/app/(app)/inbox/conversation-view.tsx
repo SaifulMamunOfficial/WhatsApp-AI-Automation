@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertCircle, Ban, Check, CheckCheck, CircleCheck, Clock, FileText, Loader2, RotateCcw, StickyNote } from "lucide-react";
 import { Alert, Avatar, Badge, buttonClass, cn } from "@/components/ui";
+import { AdmissionChip } from "./admission-chip";
 import { StageSelector } from "./stage-selector";
 import { TransferDialog } from "./transfer-dialog";
 import type { LifecycleStage } from "@/core/contacts/stages";
@@ -416,6 +417,7 @@ export async function ConversationView({
         }
         details={
           <>
+            {c.admissionKind && c.admissionSnapshot && <AdmissionChip kind={c.admissionKind} snap={c.admissionSnapshot} checkedAt={c.admissionCheckedAt} />}
             {stages.length > 0 && <StageSelector contactId={c.contactId} currentStageId={c.stageId} stages={stages} />}
             <AssignSelect conversationId={c.id} current={c.assignedUserId} currentName={c.assigneeName} options={assignable.map((u) => ({ id: u.id, name: u.name }))} />
             <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-border md:block" />
