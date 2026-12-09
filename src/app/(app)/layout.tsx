@@ -9,6 +9,7 @@ import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { NeedsHumanAlert } from "@/components/needs-human-alert";
 import { PwaUpdater } from "@/components/pwa";
 import { Sidebar } from "@/components/sidebar";
+import { LaunchSplash } from "@/components/launch-splash";
 import { SplashScreen } from "@/components/splash-screen";
 import { SIDEBAR_COOKIE } from "@/lib/sidebar-cookie";
 import { LanguageIconButton, LanguageSwitch } from "@/components/language-switch";
@@ -26,9 +27,12 @@ import { openOrderCount } from "@/core/orders/queries";
 // must sit behind <Suspense>, so the guard wraps the whole shell.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<SplashScreen />}>
-      <AuthShell>{children}</AuthShell>
-    </Suspense>
+    <>
+      <LaunchSplash />
+      <Suspense fallback={<SplashScreen />}>
+        <AuthShell>{children}</AuthShell>
+      </Suspense>
+    </>
   );
 }
 
