@@ -183,7 +183,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
             </div>
           </Card>
 
-          <p className="max-w-prose text-sm text-muted">
+          <p className="text-sm text-muted">
             {t("উত্তর দেওয়ার সময় মাপা হয় গ্রাহকের মেসেজ থেকে মানুষের (কর্মী বা ফোন/পেজ ইনবক্স) প্রথম উত্তর পর্যন্ত। bot-এর তাৎক্ষণিক উত্তর ধরা হয় না, আর অফিস সময়ের বাইরে আসা মেসেজ বাদ, কারণ সেগুলো সকালে উত্তর পাওয়ারই কথা।")}
           </p>
         </>

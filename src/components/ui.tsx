@@ -93,7 +93,7 @@ export function PageHeader({ title, description, actions, back }: { title: React
           )}
           <h1 className={cn("min-w-0 font-bold tracking-tight", back ? "text-xl leading-tight sm:text-2xl" : "text-2xl")}>{title}</h1>
         </div>
-        {description && <p className={cn("max-w-prose text-muted", back ? "text-sm sm:text-[15px]" : "text-[15px]")}>{description}</p>}
+        {description && <p className={cn("text-muted", back ? "text-sm sm:text-[15px]" : "text-[15px]")}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

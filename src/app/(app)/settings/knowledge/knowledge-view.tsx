@@ -71,7 +71,7 @@ function AiSettingsCard({ settings }: { settings: AiSettingsView }) {
         <h2 className="text-base font-bold">{t("AI bot")}</h2>
         <Badge tone={settings.enabled ? "success" : "neutral"}>{settings.enabled ? t("চালু") : t("বন্ধ")}</Badge>
       </div>
-      <p className="max-w-prose text-sm text-muted">
+      <p className="text-sm text-muted">
         {t("Keyword নিয়ম না মিললে bot জ্ঞানভান্ডার থেকে বাংলায় উত্তর দেয়। জ্ঞানভান্ডারে উত্তর না থাকলে, বা গ্রাহক মানুষ চাইলে/অভিযোগ করলে, bot মানুষের হাতে দিয়ে ওই কথোপকথনে চুপ করে যায় এবং ইনবক্সে ‘মানুষ দরকার’ দেখায়।")}
       </p>
       {settings.provider ? (

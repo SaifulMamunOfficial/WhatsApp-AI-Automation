@@ -261,7 +261,7 @@ export function TeamView({ members }: { members: MemberView[] }) {
         </div>
       </Card>
 
-      <p className="max-w-prose text-sm text-muted">
+      <p className="text-sm text-muted">
         {t("নতুন বা রিসেট করা অ্যাকাউন্টে সাময়িক পাসওয়ার্ড থাকে; প্রথম লগইনেই সদস্য নিজের পাসওয়ার্ড বানান। বন্ধ করলে বা পাসওয়ার্ড রিসেট করলে তিনি সব জায়গা থেকে লগআউট হয়ে যান। শেষ অ্যাডমিনকে বন্ধ বা এজেন্ট করা যায় না।")}
       </p>
 

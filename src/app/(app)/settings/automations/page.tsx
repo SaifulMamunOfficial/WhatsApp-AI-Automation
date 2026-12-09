@@ -219,7 +219,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
             {t("উত্তরের ক্রম কীভাবে কাজ করে")}
           </summary>
-          <p className="mt-1 max-w-3xl pl-6 leading-relaxed text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়; গ্রাহক আবার লিখলে কয়েক মিনিট অপেক্ষা করে, কেউ উত্তর না দিলে bot আবার উত্তর দেয় (নিচে মিনিট ঠিক করুন)।")}</p>
+          <p className="mt-1 pl-6 leading-relaxed text-muted">{t("bot প্রতি মেসেজে একটাই উত্তর দেয়; ওপরের নিয়ম আগে মিললে নিচেরগুলো যায় না। মানুষ উত্তর দিলে ওই কথোপকথনে bot থেমে যায়; গ্রাহক আবার লিখলে কয়েক মিনিট অপেক্ষা করে, কেউ উত্তর না দিলে bot আবার উত্তর দেয় (নিচে মিনিট ঠিক করুন)।")}</p>
         </details>
       </Card>
 
