@@ -54,6 +54,33 @@ describe("toTurns", () => {
   });
 });
 
+describe("representative wording", () => {
+  it("uses 'প্রতিনিধি', never 'কর্মী', and keeps catching handoffs written as answers", () => {
+    const p = buildSystemPrompt([], undefined, {});
+    expect(p).not.toContain("আমাদের কর্মী");
+    expect(p).toContain('সবসময় "প্রতিনিধি" শব্দ ব্যবহার করবে');
+    expect(parseAiReply('{"answer":"চূড়ান্ত সিদ্ধান্ত আমাদের প্রতিনিধি জানাবেন।","handoff":false}')).toMatchObject({ kind: "answer" });
+    expect(parseAiReply('{"answer":"প্রতিনিধি শীঘ্রই যোগাযোগ করবেন।","handoff":false}')).toMatchObject({ kind: "handoff" });
+    expect(parseAiReply('{"answer":"উত্তর আমার কাছে নেই।","handoff":false}')).toMatchObject({ kind: "handoff" });
+  });
+});
+
+describe("buildSystemPrompt no trailing questions", () => {
+  it("tells the model to stop after answering and ask only when it truly needs a fact", () => {
+    const p = buildSystemPrompt([], undefined, {});
+    expect(p).toContain("উত্তর দিয়ে থেমে যাও");
+    expect(p).toContain("পাল্টা প্রশ্ন যোগ করবে না");
+    expect(p).not.toContain("শেষে দরকার হলে অন্য কী জানতে চান");
+  });
+});
+
+describe("buildSystemPrompt admission lookup", () => {
+  it("tells the model to ask for the ID (not to invent a status) only when the site is connected", () => {
+    expect(buildSystemPrompt([], undefined, { admissionLookup: true })).toContain("আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284)");
+    expect(buildSystemPrompt([], undefined, {})).not.toContain("আবেদন/ভর্তির অবস্থা যাচাই");
+  });
+});
+
 describe("buildSystemPrompt reasoning rules", () => {
   it("lets the model reason over the knowledge base but keeps risky topics exact", () => {
     const p = buildSystemPrompt([{ id: "1", title: "t", content: "c" }], "বট", { channel: "whatsapp" });

@@ -9,11 +9,14 @@ import { fetchAdmissionStatus, getActiveAdmission, type ActiveAdmission, type Ad
 // or writes these numbers. A customer proves who they are with a registration number / student ID
 // AND the mobile number on the record; only then does the bot say anything personal.
 
+export const ASK_ID = "আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284), আমি দেখে জানাচ্ছি।";
+export const ASK_ID_IMAGE = "ছবিটি পেয়েছি। পেমেন্ট বা আবেদনের অবস্থা দেখতে আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284)।";
 export const ASK_MOBILE = "ধন্যবাদ। এবার আবেদন বা ভর্তির সময় যে মোবাইল নম্বর দিয়েছিলেন, সেটা লিখুন।";
 export const NOT_MATCHED = "তথ্য মেলেনি। রেজিস্ট্রেশন নম্বর/আইডি আর মোবাইল নম্বর আবার দেখে লিখুন।";
 export const UNAVAILABLE = "এই মুহূর্তে তথ্য আনতে পারছি না। আমাদের একজন প্রতিনিধি দেখে জানাবেন।";
 export const TOO_MANY = "তথ্য মিলছে না। আমাদের একজন প্রতিনিধি আপনার সাথে যোগাযোগ করবেন।";
 const MAX_MISSES = 3;
+const PAYMENT_SMS = /trx\s*id|txn|transaction|ট্রানজেকশন|ট্রান্সজেকশন|পেমেন্ট\s*(সফল|সম্পন্ন)|payment\s*(successful|received)/i;
 const HISTORY = 8;
 
 const BN = "০১২৩৪৫৬৭৮৯";
@@ -22,20 +25,32 @@ export const toAscii = (s: string) => s.replace(/[০-৯]/g, (d) => String(BN.i
 export interface Credentials {
   id: string | null;
   mobile: string | null;
+  /** The customer gave only the number part (e.g. "2241"); we completed it to SRI-2241 and tell them so. */
+  completed?: boolean;
 }
 
 /** Registration number (SRI-123) or 12-digit student ID, and a Bangladeshi mobile number, from free text. */
-export function extractCredentials(text: string): Credentials {
+export function extractCredentials(text: string, opts: { bareNumber?: boolean } = {}): Credentials {
   const t = toAscii(text);
   let id: string | null = null;
-  const sri = t.match(/\bSRI[\s-]?(\d{1,8})\b/i);
+  const sri = t.match(/\bSRI[\s:.#-]*(\d{1,8})\b/i);
   if (sri) id = `SRI-${sri[1]}`;
+  // "রেজিস্ট্রেশন নাম্বার 2241" / "registration no: 2241" (a short number straight after the words)
+  const reg = !id && t.match(/(?:রেজিস্ট্রেশন|রেজিষ্ট্রেশন|রেজিঃ|registration|reg\.?)\s*(?:নম্বর|নাম্বার|নং|no\.?|number)?\s*[:#.-]?\s*(\d{3,6})(?!\d)/i);
+  if (reg) id = `SRI-${reg[1]}`;
+  // Right after we asked for the registration number, a lone 3-6 digit number is that number.
+  let completed = false;
+  const bare = opts.bareNumber && !id && t.trim().match(/^\D{0,3}(\d{3,6})\D{0,3}$/);
+  if (bare) {
+    id = `SRI-${bare[1]}`;
+    completed = true;
+  }
   const compact = t.replace(/(?<=\d)[\s-](?=\d)/g, "");
   const sid = compact.match(/(?<![\d+])\d{12}(?!\d)/);
   if (!id && sid) id = sid[0];
   const rest = id ? compact.replace(id.replace("SRI-", ""), " ") : compact;
   const mob = rest.match(/(?<![\d])(?:\+?88)?(01\d{9})(?!\d)/);
-  return { id, mobile: mob ? mob[1] : null };
+  return { id, mobile: mob ? mob[1] : null, ...(completed || reg ? { completed: true } : {}) };
 }
 
 export function siteLinks(baseUrl: string) {
@@ -48,8 +63,8 @@ const toBn = (n: number) => String(n).replace(/\d/g, (d) => BN[Number(d)]);
 /** The customer-facing answer for a verified lookup (short, fixed wording). */
 export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseUrl: string): string {
   const links = siteLinks(baseUrl);
-  if (s.kind === "applicant") {
-    const lines: string[] = [];
+  const lines: string[] = [];
+  if (s.style === "payment") {
     if (s.departments.length) lines.push(`আপনি যে বিষয়ে আগ্রহী: ${s.departments.join(", ")}`);
     if (s.stageState === "rejected") lines.push(`আপনার আবেদন এখন "${s.stageLabel}" ধাপে; এই ধাপে অগ্রসর হননি।`);
     else if (s.stageState === "completed") lines.push(`আপনার "${s.stageLabel}" ধাপ সম্পন্ন হয়েছে।`);
@@ -58,12 +73,11 @@ export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseU
       lines.push(`${s.payment.feeLabel ?? "ফি"} বাকি: ${taka(s.payment.amountDue)}।`);
       lines.push(`পেমেন্ট করতে: ${links.status} পেজে রেজিস্ট্রেশন নম্বর ও মোবাইল দিয়ে খুঁজুন, তারপর "পেমেন্ট করুন" চাপুন।`);
     } else {
-      lines.push("আপনার পেমেন্ট সম্পূর্ণ আছে।");
+      lines.push("আপনার পেমেন্ট সম্পূর্ণ হয়েছে, নিশ্চিত হয়েছে।");
       if (s.nextStep) lines.push(`পরের ধাপ: ${s.nextStep}।`);
     }
     return lines.join("\n");
   }
-  const lines: string[] = [];
   if (s.departments.length) lines.push(`বিভাগ: ${s.departments.join(", ")}`);
   if (s.dues.months === 0) lines.push("আপনার কোনো ফি বাকি নেই।");
   else {
@@ -98,7 +112,7 @@ async function missCount(db: Db, conversationId: string): Promise<number> {
 
 export type AdmissionOutcome =
   | { handled: false }
-  | { handled: true; kind: "ask_mobile" | "found" | "not_matched" | "unavailable" | "too_many"; sent: SendReplyResult };
+  | { handled: true; kind: "ask_id" | "ask_mobile" | "found" | "not_matched" | "unavailable" | "too_many"; sent: SendReplyResult };
 
 export interface AdmissionDeps {
   send: SendDeps;
@@ -112,15 +126,31 @@ export interface AdmissionDeps {
  * Handles one customer text if it carries (or continues) an admission lookup. Returns
  * { handled:false } to let the normal bot (keywords, AI, notices) answer instead.
  */
-export async function runAdmissionFlow(db: Db, deps: AdmissionDeps, input: { conversationId: string; contactId: string; text: string }): Promise<AdmissionOutcome> {
+export async function runAdmissionFlow(
+  db: Db,
+  deps: AdmissionDeps,
+  input: { conversationId: string; contactId: string; text: string | null; type?: "text" | "image"; /** The WhatsApp number the customer writes from (verified by WhatsApp); null for Messenger or hidden numbers. */ senderMobile?: string | null },
+): Promise<AdmissionOutcome> {
   const cfg = deps.config !== undefined ? deps.config : await getActiveAdmission(db);
   if (!cfg) return { handled: false };
-
-  const now = extractCredentials(input.text);
-  if (!now.id && !now.mobile) return { handled: false };
   const say = (text: string) => sendReply(db, deps.send, { conversationId: input.conversationId, text, sender: "bot" });
+  const last = await lastBotText(db, input.conversationId);
 
-  // Pull whichever half is missing from the last few messages (the customer often sends them one by one).
+  // A picture (usually a payment screenshot): the model cannot read it, but the site can answer
+  // once we have the registration number. Asked once, then left alone.
+  if (input.type === "image") {
+    if (last === ASK_ID_IMAGE || last === ASK_ID) return { handled: false };
+    return { handled: true, kind: "ask_id", sent: await say(ASK_ID_IMAGE) };
+  }
+  const text = input.text ?? "";
+  // Right after we asked for the number, a bare "2241" is that number.
+  const askedForId = !!last && (last === ASK_ID || last === ASK_ID_IMAGE || last.includes("রেজিস্ট্রেশন নম্বর"));
+  const now = extractCredentials(text, { bareNumber: askedForId });
+  if (!now.id && !now.mobile) {
+    // A pasted payment SMS ("TrxID ...") with no number in it: ask for the number, once.
+    if (PAYMENT_SMS.test(text) && last !== ASK_ID && last !== ASK_ID_IMAGE) return { handled: true, kind: "ask_id", sent: await say(ASK_ID) };
+    return { handled: false };
+  }
   let { id, mobile } = now;
   if (!id || !mobile) {
     for (const t of await recentInboundTexts(db, input.conversationId)) {
@@ -131,18 +161,40 @@ export async function runAdmissionFlow(db: Db, deps: AdmissionDeps, input: { con
   }
   // A number alone only counts as the answer to our question, not as a stray number in a normal chat.
   if (!now.id && now.mobile) {
-    const last = await lastBotText(db, input.conversationId);
-    if (last !== ASK_MOBILE && last !== NOT_MATCHED) return { handled: false };
+    if (!last || (!last.endsWith(ASK_MOBILE) && last !== NOT_MATCHED)) return { handled: false };
   }
   if (!id) return { handled: false };
-  if (!mobile) return { handled: true, kind: "ask_mobile", sent: await say(ASK_MOBILE) };
-
-  let status: AdmissionStatus;
-  try {
-    status = await fetchAdmissionStatus(cfg, id, mobile, deps.fetchImpl);
-  } catch {
-    await deps.markNeedsHuman(input.conversationId);
-    return { handled: true, kind: "unavailable", sent: await say(UNAVAILABLE) };
+  // They gave only "2241": say what the full number is, so they know it for next time.
+  const prefix = now.completed ? `আপনার সম্পূর্ণ রেজিস্ট্রেশন নম্বর ${id}।
+` : "";
+  let status: AdmissionStatus | null = null;
+  const lookup = async (m: string) => {
+    try {
+      return await fetchAdmissionStatus(cfg, id!, m, deps.fetchImpl);
+    } catch {
+      return "error" as const;
+    }
+  };
+  // No mobile typed: most people applied with the number they are writing from, so try that first
+  // (WhatsApp has verified it). The site still needs the ID and number to match; a miss here just
+  // means we ask for the mobile, and it does not count as a wrong attempt.
+  if (!mobile) {
+    if (input.senderMobile) {
+      const r = await lookup(input.senderMobile);
+      if (r === "error") {
+        await deps.markNeedsHuman(input.conversationId);
+        return { handled: true, kind: "unavailable", sent: await say(UNAVAILABLE) };
+      }
+      if (r.found) status = r;
+    }
+    if (!status) return { handled: true, kind: "ask_mobile", sent: await say(`${prefix}${ASK_MOBILE}`) };
+  } else {
+    const r = await lookup(mobile);
+    if (r === "error") {
+      await deps.markNeedsHuman(input.conversationId);
+      return { handled: true, kind: "unavailable", sent: await say(UNAVAILABLE) };
+    }
+    status = r;
   }
   if (!status.found) {
     if ((await missCount(db, input.conversationId)) + 1 >= MAX_MISSES) {
@@ -156,12 +208,12 @@ export async function runAdmissionFlow(db: Db, deps: AdmissionDeps, input: { con
     .set({ admissionKind: status.kind, admissionSnapshot: snapshotOf(status), admissionCheckedAt: new Date() })
     .where(eq(schema.contacts.id, input.contactId));
   publishInboxEvent({ type: "conversation", conversationId: input.conversationId });
-  return { handled: true, kind: "found", sent: await say(composeReply(status, cfg.baseUrl)) };
+  return { handled: true, kind: "found", sent: await say(prefix + composeReply(status, cfg.baseUrl)) };
 }
 
 /** What staff see: no ID or mobile, just the state. */
 function snapshotOf(s: Extract<AdmissionStatus, { found: true }>): Record<string, unknown> {
-  return s.kind === "applicant"
-    ? { departments: s.departments, stageLabel: s.stageLabel, stageState: s.stageState, paymentStatus: s.payment.status, amountDue: s.payment.amountDue, feeLabel: s.payment.feeLabel }
-    : { departments: s.departments, months: s.dues.months, amount: s.dues.amount, lateFee: s.dues.lateFee, monthsLabel: s.dues.monthsLabel };
+  return s.style === "payment"
+    ? { style: s.style, departments: s.departments, stageLabel: s.stageLabel, stageState: s.stageState, paymentStatus: s.payment.status, amountDue: s.payment.amountDue, feeLabel: s.payment.feeLabel }
+    : { style: s.style, departments: s.departments, months: s.dues.months, amount: s.dues.amount, lateFee: s.dues.lateFee, monthsLabel: s.dues.monthsLabel };
 }

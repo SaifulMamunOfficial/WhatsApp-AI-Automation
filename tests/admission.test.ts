@@ -5,7 +5,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { ingestEvents } from "@/core/inbox/ingest";
 import { processNewInbound, type RunDeps } from "@/core/automation/run";
 import { getActiveAdmission, getAdmissionSettings, normalizeBaseUrl, parseStatus, saveAdmissionSettings, testAdmission } from "@/core/integrations/admission/client";
-import { ASK_MOBILE, NOT_MATCHED, composeReply, extractCredentials } from "@/core/integrations/admission/flow";
+import { ASK_ID, ASK_ID_IMAGE, ASK_MOBILE, NOT_MATCHED, composeReply, extractCredentials } from "@/core/integrations/admission/flow";
 import type { NormalizedMessage } from "@/channels/types";
 import { createTestDb } from "./helpers/test-db";
 
@@ -30,6 +30,13 @@ describe("extractCredentials", () => {
     expect(extractCredentials("123456789012")).toEqual({ id: "123456789012", mobile: null });
     expect(extractCredentials("+8801711000001")).toEqual({ id: null, mobile: "01711000001" });
     expect(extractCredentials("ফি কত?")).toEqual({ id: null, mobile: null });
+  });
+  it("reads the formats customers really type: SRI: 2241, registration number 2241", () => {
+    expect(extractCredentials("SRI: 2241").id).toBe("SRI-2241");
+    expect(extractCredentials("sri:2241").id).toBe("SRI-2241");
+    expect(extractCredentials("আমার রেজিস্ট্রেশন নাম্বার ২২৪১").id).toBe("SRI-2241");
+    expect(extractCredentials("registration no: 2241").id).toBe("SRI-2241");
+    expect(extractCredentials("রেজিস্ট্রেশন করেছি").id).toBeNull();
   });
   it("does not read a mobile out of a 12-digit ID", () => {
     expect(extractCredentials("010000000001").mobile).toBeNull();
@@ -129,18 +136,85 @@ describe("bot flow", () => {
 
   it("asks for the mobile after an ID, then answers with the site's data and saves a staff snapshot", async () => {
     await on();
-    const s = setup(() => ok(APPLICANT));
+    const s = setup((b) => (b.mobile === "01711000001" ? ok(APPLICANT) : ok({ found: false })));
     await s.receive("আমার রেজিস্ট্রেশন নম্বর SRI-2284");
-    expect(s.calls).toHaveLength(0);
+    expect(s.calls.map((c) => c.mobile)).toEqual(["8801711111111"]); // the sender's own number first
     expect(JSON.stringify(s.send.mock.calls)).toContain(ASK_MOBILE);
     await s.receive("01711000001");
-    expect(s.calls).toEqual([{ id: "SRI-2284", mobile: "01711000001", auth: `Bearer ${KEY}` }]);
+    expect(s.calls[1]).toEqual({ id: "SRI-2284", mobile: "01711000001", auth: `Bearer ${KEY}` });
     expect(JSON.stringify(s.send.mock.calls)).toContain("নিবন্ধন ফি বাকি");
     const [c] = await t.db.select().from(schema.contacts);
     expect(c.admissionKind).toBe("applicant");
     expect(c.admissionSnapshot).toMatchObject({ paymentStatus: "due", amountDue: 100 });
     expect(JSON.stringify(c.admissionSnapshot)).not.toContain("2284");
     expect(JSON.stringify(c.admissionSnapshot)).not.toContain("01711000001");
+  });
+
+  it("with only an ID, tries the number the customer writes from before asking for the mobile", async () => {
+    await on();
+    const s = setup((b) => (b.mobile === "8801711111111" ? ok(APPLICANT) : ok({ found: false })));
+    await s.receive("SRI: 2241");
+    expect(s.calls).toEqual([{ id: "SRI-2241", mobile: "8801711111111", auth: `Bearer ${KEY}` }]);
+    expect(JSON.stringify(s.send.mock.calls)).toContain("নিবন্ধন ফি বাকি");
+  });
+
+  it("if the sender number does not match, it asks for the mobile and that is not a wrong attempt", async () => {
+    await on();
+    const s = setup((b) => (b.mobile === "01722222222" ? ok(APPLICANT) : ok({ found: false })));
+    await s.receive("SRI-2241");
+    expect(JSON.stringify(s.send.mock.calls)).toContain(ASK_MOBILE);
+    await s.receive("01722222222");
+    expect(JSON.stringify(s.send.mock.calls)).toContain("নিবন্ধন ফি বাকি");
+    expect(JSON.stringify(s.send.mock.calls)).not.toContain(NOT_MATCHED);
+  });
+
+  it("a bare 4-digit number after we asked is completed to SRI-n, and the customer is told the full number", async () => {
+    await on();
+    const s = setup(() => ok(APPLICANT));
+    await s.receive("আমার পেমেন্ট হয়েছে কি না দেখুন");
+    expect(s.calls).toHaveLength(0);
+    await s.receive("ফি দিয়েছি");
+    // the AI would ask for the number; simulate that ask having been sent by the bot
+    const [c] = await t.db.select().from(schema.conversations);
+    await t.db.insert(schema.messages).values({ conversationId: c.id, channelId: c.channelId, direction: "outbound", source: "api", type: "text", body: ASK_ID, status: "sent", sentByBot: true, sentAt: new Date(NOW.getTime() - 1000) });
+    await s.receive("২২৪১");
+    expect(s.calls[0]).toMatchObject({ id: "SRI-2241", mobile: "8801711111111" });
+    expect(JSON.stringify(s.send.mock.calls)).toContain("আপনার সম্পূর্ণ রেজিস্ট্রেশন নম্বর SRI-2241");
+  });
+
+  it("a bare number when we did not ask for one is not treated as an ID", async () => {
+    await on();
+    const s = setup(() => ok(APPLICANT));
+    await s.receive("2241");
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it("a pasted payment SMS without a number gets one short ask for the registration number, not a handoff", async () => {
+    await on();
+    const s = setup(() => ok(APPLICANT));
+    await s.receive("Payment successful. TrxID 9A8B7C amount 100 BDT");
+    expect(s.sent().join("")).toContain(ASK_ID);
+    const [conv] = await t.db.select().from(schema.conversations);
+    expect(conv.needsHuman).toBe(false);
+    await s.receive("TrxID 9A8B7C again");
+    expect(s.send.mock.calls.filter((c) => JSON.stringify(c).includes("রেজিস্ট্রেশন নম্বরটা লিখুন"))).toHaveLength(1);
+  });
+
+  it("a payment screenshot gets one ask for the registration number", async () => {
+    await on();
+    const s = setup(() => ok(APPLICANT));
+    const r = await ingestEvents(t.db, { messages: [{ ...inbound("", "img1", NOW.getTime() - 5000), type: "image", text: undefined } as NormalizedMessage], statuses: [] });
+    await processNewInbound(t.db, { send: { adapterFor: () => ({ sendText: s.send }), now: () => NOW }, now: () => NOW, office: { tz: "Asia/Dhaka", open: "10:00", close: "22:00" }, ai: null, humanWaitMinutes: 0 }, r.newInbound, vi.fn());
+    expect(s.sent().join("")).toContain(ASK_ID_IMAGE);
+  });
+
+  it("a new kind from the site (e.g. a workshop student) works as long as it has payment or dues", async () => {
+    await on();
+    const s = setup(() => ok({ ...APPLICANT, kind: "workshop_student" }));
+    await s.receive("SRI-5 01711000001");
+    expect(JSON.stringify(s.send.mock.calls)).toContain("নিবন্ধন ফি বাকি");
+    const [c] = await t.db.select().from(schema.contacts);
+    expect(c.admissionKind).toBe("workshop_student");
   });
 
   it("a stray mobile number in normal chat does not trigger a lookup", async () => {

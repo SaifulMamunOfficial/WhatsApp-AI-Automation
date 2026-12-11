@@ -15,6 +15,7 @@ import { enqueue } from "@/core/jobs/queue";
 import { getBotName } from "./bot-name";
 import { consentTapReply } from "./consent";
 import { getVoiceReplySettings } from "./voice";
+import { getActiveAdmission } from "@/core/integrations/admission/client";
 import { runAdmissionFlow } from "@/core/integrations/admission/flow";
 import { recordAiError } from "@/core/ai/last-error";
 import { decideAutomation, type AutomationContext, type Decision } from "./engine";
@@ -94,9 +95,10 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
 
   // Admission-site lookups (registration number / student ID + mobile) are answered from fixed
   // wording, before keywords and the AI. Text only; off unless the admin connected the site.
-  if (message.type === "text" && message.body && message.source === "api" && message.direction === "inbound") {
+  if ((message.type === "image" || (message.type === "text" && message.body)) && message.source === "api" && message.direction === "inbound") {
     try {
-      const out = await runAdmissionFlow(db, { send: deps.send, markNeedsHuman: (id) => markNeedsHuman(db, id, { pauseBot: false }) }, { conversationId: conversation.id, contactId: conversation.contactId, text: message.body });
+      const senderMobile = channel.type === "whatsapp" ? await whatsappNumberOf(db, conversation.identityId) : null;
+      const out = await runAdmissionFlow(db, { send: deps.send, markNeedsHuman: (id) => markNeedsHuman(db, id, { pauseBot: false }) }, { conversationId: conversation.id, contactId: conversation.contactId, text: message.body, type: message.type === "image" ? "image" : "text", senderMobile });
       if (out.handled) return { decision: { action: "none", reason: "admission" }, sent: out.sent };
     } catch (e) {
       console.error("admission flow failed", e instanceof Error ? e.message : "unknown");
@@ -244,6 +246,7 @@ async function runAi(
     botName: await getBotName(db),
     channel: row.channel.type,
     instructions: await getAiInstructions(db),
+    admissionLookup: !!(await getActiveAdmission(db)),
   });
 
   if (result.kind === "answer") {
@@ -289,6 +292,12 @@ async function noticeSentWithin(db: Db, conversationId: string, text: string, wi
     .where(and(eq(m.conversationId, conversationId), eq(m.direction, "outbound"), eq(m.sentByBot, true), eq(m.body, text), ne(m.status, "failed"), gt(m.sentAt, new Date(now.getTime() - withinMs))))
     .limit(1);
   return !!row;
+}
+
+/** The customer's phone number from their WhatsApp identity (digits), or null when only a username/BSUID is known. */
+async function whatsappNumberOf(db: Db, identityId: string): Promise<string | null> {
+  const [r] = await db.select({ externalId: schema.contactIdentities.externalId }).from(schema.contactIdentities).where(eq(schema.contactIdentities.id, identityId)).limit(1);
+  return r && /^\d{10,15}$/.test(r.externalId) ? r.externalId : null;
 }
 
 async function markNeedsHuman(db: Db, conversationId: string, opts: { pauseBot: boolean }) {

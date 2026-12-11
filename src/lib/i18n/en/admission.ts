@@ -21,6 +21,11 @@ export const admission: Record<string, string> = {
   "আগে সেভ করে সংযোগ চালু করুন।": "Save and switch the connection on first.",
   "সাইট key গ্রহণ করেনি (401)। key মিলিয়ে দেখুন।": "The site rejected the key (401). Check that it matches.",
   "সাইটে CRM_API_KEY সেট করা নেই (503)।": "CRM_API_KEY is not set on the site (503).",
+  "সাইট অনুরোধ আটকে দিয়েছে (403)। সাইটের IP সীমা বা Cloudflare-এর নিয়ম দেখুন।": "The site blocked the request (403). Check the site's IP restriction or Cloudflare rules.",
+  "সাইট অনুরোধ সীমা পেরিয়েছে (429), কিছুক্ষণ পরে আবার চেষ্টা করুন।": "The site's rate limit was hit (429). Try again in a moment.",
+  "সাইট অপ্রত্যাশিত কোড দিয়েছে (৪০০ বা ৫০০ ধরনের)।": "The site returned an unexpected status (a 4xx or 5xx error).",
+  "সাইটের উত্তরের আকার প্রত্যাশিত নয়।": "The site's answer was not in the expected shape.",
+  "সাইটে পৌঁছানো যায়নি (সময় শেষ বা নেটওয়ার্ক সমস্যা)।": "Could not reach the site (timeout or network problem).",
   "সংযোগ যোগ করুন": "Add connection",
   "ভর্তি সাইট এখনো যুক্ত করা হয়নি": "The admission site is not connected yet",
   "সাইটের ঠিকানা আর API key দিন।": "Enter the site address and API key.",
@@ -30,5 +35,4 @@ export const admission: Record<string, string> = {
   "key নেই": "No key",
   "bot অবস্থা জানাচ্ছে": "The bot reports status",
   "গ্রাহক রেজিস্ট্রেশন নম্বর/আইডি ও মোবাইল দিলে bot অবস্থা জানাবে": "The bot reports the status when a customer gives a registration number/ID and mobile",
-  "সাইটের সাথে সংযোগ হয়নি বা উত্তর অপ্রত্যাশিত।": "Could not reach the site, or the answer was unexpected.",
 };

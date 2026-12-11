@@ -13,11 +13,18 @@ const KEY = "admission_key_enc";
 const TIMEOUT_MS = 5000;
 
 export type StageState = "pending" | "completed" | "rejected";
+/**
+ * What the site says about one person. `kind` is the site's own word (applicant, student, and later
+ * e.g. workshop kinds); `style` says which fields came with it: a stage + payment (someone going
+ * through admission) or tuition dues (someone already enrolled). New kinds work as long as they
+ * come in one of these two shapes.
+ */
 export type AdmissionStatus =
   | { found: false }
   | {
       found: true;
-      kind: "applicant";
+      style: "payment";
+      kind: string;
       departments: string[];
       stage: string;
       stageLabel: string;
@@ -25,7 +32,7 @@ export type AdmissionStatus =
       payment: { status: "paid" | "due"; amountDue: number; feeLabel: string | null };
       nextStep: string | null;
     }
-  | { found: true; kind: "student"; departments: string[]; dues: { months: number; amount: number; lateFee: number; monthsLabel: string | null } };
+  | { found: true; style: "dues"; kind: string; departments: string[]; dues: { months: number; amount: number; lateFee: number; monthsLabel: string | null } };
 
 export interface AdmissionSettings {
   enabled: boolean;
@@ -117,18 +124,19 @@ export function parseStatus(raw: unknown): AdmissionStatus | null {
   const o = raw as Record<string, unknown>;
   if (o.found === false) return { found: false };
   if (o.found !== true) return null;
-  if (o.kind === "applicant") {
-    const p = (o.payment ?? {}) as Record<string, unknown>;
+  const kind = str(o.kind);
+  if (!kind || !/^[a-z_]{3,40}$/.test(kind)) return null;
+  if (o.payment && typeof o.payment === "object") {
+    const p = o.payment as Record<string, unknown>;
     const state = o.stage_state;
     if ((p.status !== "paid" && p.status !== "due") || (state !== "pending" && state !== "completed" && state !== "rejected")) return null;
     const stageLabel = str(o.stage_label);
     if (!stageLabel) return null;
-    return { found: true, kind: "applicant", departments: strList(o.departments), stage: str(o.stage) ?? "", stageLabel, stageState: state, payment: { status: p.status, amountDue: num(p.amount_due), feeLabel: str(p.fee_label) }, nextStep: str(o.next_step) };
+    return { found: true, style: "payment", kind, departments: strList(o.departments), stage: str(o.stage) ?? "", stageLabel, stageState: state, payment: { status: p.status, amountDue: num(p.amount_due), feeLabel: str(p.fee_label) }, nextStep: str(o.next_step) };
   }
-  if (o.kind === "student") {
-    const d = (o.dues ?? null) as Record<string, unknown> | null;
-    if (!d) return null;
-    return { found: true, kind: "student", departments: strList(o.departments), dues: { months: num(d.months), amount: num(d.amount), lateFee: num(d.late_fee), monthsLabel: str(d.months_label) } };
+  if (o.dues && typeof o.dues === "object") {
+    const d = o.dues as Record<string, unknown>;
+    return { found: true, style: "dues", kind, departments: strList(o.departments), dues: { months: num(d.months), amount: num(d.amount), lateFee: num(d.late_fee), monthsLabel: str(d.months_label) } };
   }
   return null;
 }
@@ -162,6 +170,10 @@ export async function testAdmission(db: Db, fetchImpl: typeof fetch = fetch): Pr
     // the real reason (DNS, timeout, TLS, an HTTP status...) goes to the server log only: never the key, id or number
     const cause = e instanceof Error ? (e.cause as { code?: string; message?: string } | undefined) : undefined;
     console.error("[admission] test failed:", e instanceof Error ? `${e.name}: ${e.message}` : "unknown", cause?.code ?? cause?.message ?? "");
-    return { ok: false, error: "সাইটের সাথে সংযোগ হয়নি বা উত্তর অপ্রত্যাশিত।" };
+    if (m.endsWith("403")) return { ok: false, error: "সাইট অনুরোধ আটকে দিয়েছে (403)। সাইটের IP সীমা বা Cloudflare-এর নিয়ম দেখুন।" };
+    if (m.endsWith("429")) return { ok: false, error: "সাইট অনুরোধ সীমা পেরিয়েছে (429), কিছুক্ষণ পরে আবার চেষ্টা করুন।" };
+    if (m.startsWith("admission_http_")) return { ok: false, error: "সাইট অপ্রত্যাশিত কোড দিয়েছে (৪০০ বা ৫০০ ধরনের)।" };
+    if (m === "admission_bad_response") return { ok: false, error: "সাইটের উত্তরের আকার প্রত্যাশিত নয়।" };
+    return { ok: false, error: "সাইটে পৌঁছানো যায়নি (সময় শেষ বা নেটওয়ার্ক সমস্যা)।" };
   }
 }
