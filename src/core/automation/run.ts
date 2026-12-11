@@ -48,6 +48,8 @@ const HISTORY_FOR_AI = 10;
 const HOUR = 60 * 60 * 1000;
 /** The "a representative will answer" message goes at most this often per conversation. */
 const HANDOFF_NOTICE_EVERY_MS = 24 * HOUR;
+/** A keyword reply is not repeated word for word within this time (a customer who says salam twice gets one answer). */
+const KEYWORD_REPEAT_MS = 10 * 60 * 1000;
 
 type Row = { message: typeof schema.messages.$inferSelect; conversation: typeof schema.conversations.$inferSelect; channel: typeof schema.channels.$inferSelect };
 
@@ -168,6 +170,11 @@ export async function runAutomationForMessage(db: Db, deps: RunDeps, target: New
     return runAi(db, deps, { row, provider, articles, decision, automations, ctx });
   }
   if (decision.action !== "reply") return { decision };
+
+  // The same keyword answer minutes ago (say, a second salam): say nothing rather than repeat it.
+  if (decision.kind === "keyword" && (await noticeSentWithin(db, conversation.id, decision.text, KEYWORD_REPEAT_MS, now))) {
+    return { decision: { action: "none", reason: "repeated_keyword" } };
+  }
 
   if (decision.media) {
     const media = await sendBotMedia(db, deps.send, { conversationId: conversation.id, media: decision.media, caption: decision.text });

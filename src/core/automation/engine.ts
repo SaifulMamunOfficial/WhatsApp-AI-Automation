@@ -44,6 +44,8 @@ export type NoReplyReason =
   | "not_a_live_customer_message"
   | "nothing_matched"
   | "already_replied"
+  /** The same keyword reply went out minutes ago; saying it again would only confuse (run.ts). */
+  | "repeated_keyword"
   /** Waiting a few minutes for a person to answer first (run.ts). */
   | "waiting_for_human"
   /** The customer wrote again; the newer message gets the answer (run.ts). */

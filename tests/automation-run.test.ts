@@ -81,6 +81,13 @@ describe("automation runner", () => {
     expect(send.mock.calls[0][0].text).toBe("ফি ৫০০০ টাকা");
   });
 
+  it("does not repeat the same keyword reply to a second identical message minutes later", async () => {
+    const { send, receive } = setup();
+    await receive(inbound({ text: "১", externalId: "k1" }));
+    await receive(inbound({ text: "১", externalId: "k2" }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("does nothing when the channel's bot is switched off", async () => {
     await t.db.update(schema.channels).set({ botEnabled: false });
     const { send, receive } = setup();
