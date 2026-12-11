@@ -66,28 +66,32 @@ const toBn = (n: number) => String(n).replace(/\d/g, (d) => BN[Number(d)]);
 /** The customer-facing answer for a verified lookup (short, fixed wording). */
 export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseUrl: string): string {
   const links = siteLinks(baseUrl);
-  const lines: string[] = [];
+  // Short facts as bullets, then one blank line, then what to do. Icons only where they carry meaning.
+  const facts: string[] = [];
+  const after: string[] = [];
   if (s.style === "payment") {
-    if (s.departments.length) lines.push(`আপনি যে বিষয়ে আগ্রহী: ${s.departments.join(", ")}`);
-    if (s.stageState === "rejected") lines.push(`আপনার আবেদন এখন "${s.stageLabel}" ধাপে; এই ধাপে অগ্রসর হননি।`);
-    else if (s.stageState === "completed") lines.push(`আপনার "${s.stageLabel}" ধাপ সম্পন্ন হয়েছে।`);
-    else lines.push(`আপনার আবেদন এখন "${s.stageLabel}" ধাপে আছে।`);
+    if (s.departments.length) facts.push(`• আপনি যে বিষয়ে আগ্রহী: ${s.departments.join(", ")}`);
+    const state = s.stageState === "rejected" ? " (অগ্রসর হননি)" : s.stageState === "completed" ? " (সম্পন্ন)" : "";
+    facts.push(`• ধাপ: ${s.stageLabel}${state}`);
     if (s.payment.status === "due") {
-      lines.push(`${s.payment.feeLabel ?? "ফি"} বাকি: ${taka(s.payment.amountDue)}।`);
-      lines.push(`পেমেন্ট করতে: ${links.status} পেজে রেজিস্ট্রেশন নম্বর ও মোবাইল দিয়ে খুঁজুন, তারপর "পেমেন্ট করুন" চাপুন।`);
+      facts.push(`• ${s.payment.feeLabel ?? "ফি"} বাকি: ${taka(s.payment.amountDue)}`);
+      after.push(`👉 পেমেন্ট করতে:
+১. ${links.status} পেজ খুলুন
+২. রেজিস্ট্রেশন নম্বর ও মোবাইল নম্বর দিয়ে খুঁজুন
+৩. "পেমেন্ট করুন" চাপুন`);
     } else {
-      lines.push("আপনার পেমেন্ট সম্পূর্ণ হয়েছে, নিশ্চিত হয়েছে।");
-      if (s.nextStep) lines.push(`পরের ধাপ: ${s.nextStep}।`);
+      facts.push("• পেমেন্ট: সম্পূর্ণ ✅");
+      if (s.nextStep) after.push(`➡️ পরের ধাপ: ${s.nextStep}।`);
     }
-    return lines.join("\n");
+  } else {
+    if (s.departments.length) facts.push(`• বিভাগ: ${s.departments.join(", ")}`);
+    if (s.dues.months === 0) facts.push("• কোনো ফি বাকি নেই ✅");
+    else {
+      facts.push(`• ${toBn(s.dues.months)} মাসের ফি বাকি${s.dues.monthsLabel ? ` (${s.dues.monthsLabel})` : ""}: মোট ${taka(s.dues.amount)}${s.dues.lateFee > 0 ? `, এর মধ্যে দেরি-ফি ${taka(s.dues.lateFee)}` : ""}`);
+      after.push(`👉 ফি দিতে স্টুডেন্ট পোর্টালে লগইন করুন: ${links.portal}`);
+    }
   }
-  if (s.departments.length) lines.push(`বিভাগ: ${s.departments.join(", ")}`);
-  if (s.dues.months === 0) lines.push("আপনার কোনো ফি বাকি নেই।");
-  else {
-    lines.push(`${toBn(s.dues.months)} মাসের ফি বাকি${s.dues.monthsLabel ? ` (${s.dues.monthsLabel})` : ""}: মোট ${taka(s.dues.amount)}${s.dues.lateFee > 0 ? `, এর মধ্যে দেরি-ফি ${taka(s.dues.lateFee)}` : ""}।`);
-    lines.push(`ফি দিতে স্টুডেন্ট পোর্টালে লগইন করুন: ${links.portal}`);
-  }
-  return lines.join("\n");
+  return [facts.join("\n"), ...after].join("\n\n");
 }
 
 async function recentInboundTexts(db: Db, conversationId: string): Promise<string[]> {
@@ -221,6 +225,7 @@ export async function runAdmissionFlow(
     }
     if (found.found && !found.multiple) {
       return finish(found.registrationNo, useMobile, `আপনার রেজিস্ট্রেশন নম্বর ${found.registrationNo}।
+
 `, found.status);
     }
     if (found.found && !name) return reply("forgot", FORGOT_ASK_NAME);
@@ -272,6 +277,7 @@ export async function runAdmissionFlow(
   if (!id) return { handled: false };
   // They gave only "2241": say what the full number is, so they know it for next time.
   return finish(id, mobile, now.completed ? `আপনার সম্পূর্ণ রেজিস্ট্রেশন নম্বর ${id}।
+
 ` : "");
 }
 
