@@ -13,10 +13,10 @@ export const FORGOT_STUDENT = "স্টুডেন্ট আইডি আপ�
 
 export const FORGOT_STATES: string[] = [FORGOT_ASK_MOBILE, FORGOT_ASK_DOB, FORGOT_BAD_DOB, FORGOT_ASK_NAME, FORGOT_NOT_MATCHED];
 
-const FORGOT = /ভুল(ে)?\s*(গে|গি|যা)|মনে\s*(নেই|নাই|পড়ছে\s*না|পড়ছেনা)|হারিয়ে|জানি\s*না|জানিনা|খুঁজে\s*পাচ্ছি|পাচ্ছি\s*না|পাইনা|forgot|forgotten|\blost\b|don'?t\s*(remember|know)|can'?t\s*(find|remember)/i;
-const NUMBERISH = /নম্বর|নাম্বার|নং|আইডি|\bid\b|number|\bno\b/i;
+const FORGOT = /ভুল(ে)?\s*(গে|গি|যা)|মনে\s*(নেই|নাই|পড়ছে\s*না|পড়ছেনা)|হারিয়ে|জানি\s*না|জানিনা|খুঁজে\s*পাচ্ছি|পাচ্ছি\s*না|পাইনা|\b(?:vule|bhule|bule|vul|bhul)\s*(?:gechi|gesi|gese|giyechi|giyechhi|gechhi|gisi|jai|gelam)\b|\bmone\s*(?:nei|nai|nay|ney)\b|\bhariye\b|\bjani\s*na\b|forgot|forgotten|\blost\b|don'?t\s*(remember|know)|can'?t\s*(find|remember)/i;
+const NUMBERISH = /নম্বর|নাম্বার|নং|আইডি|\bid\b|number|nambar|nomber|\bno\b/i;
 const REGISTRATION = /রেজিস্ট্রেশন|রেজিষ্ট্রেশন|রেজিঃ|রেজি\b|registration|\breg\b|আইডি|\bid\b/i;
-const ASK_VALUE = /(নম্বর|নাম্বার|নং|আইডি|\bid\b|number).{0,14}(কত|বের|খুঁজে|জানা|পাঠা)|(বের|খুঁজে).{0,14}(নম্বর|নাম্বার|আইডি)/i;
+const ASK_VALUE = /\b(?:registration|reg|id|number|nambar|nomber)\b.{0,20}\b(?:ber|bair|khuje|khuj|find)\b|\b(?:ber|bair|khuje)\s*(?:kore|kor|kr)\b.{0,20}\b(?:registration|reg|id|number|nambar)\b|(নম্বর|নাম্বার|নং|আইডি|\bid\b|number).{0,14}(কত|বের|খুঁজে|জানা|পাঠা)|(বের|খুঁজে).{0,14}(নম্বর|নাম্বার|আইডি)/i;
 const STUDENT_ID = /স্টুডেন্ট|ছাত্র\s*আইডি|শিক্ষার্থী\s*(আইডি|id)|student|১২\s*ডিজিট|12\s*digit|আইডি\s*কার্ড/i;
 
 export type ForgotIntent = "registration" | "student" | null;

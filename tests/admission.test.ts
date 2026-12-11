@@ -348,6 +348,18 @@ describe("bot flow", () => {
       expect(conv.needsHuman).toBe(true);
       expect(s.sent().join("")).toContain("আইডি কার্ড");
     });
+    it("understands Banglish: vule gechi, ber kore dew", async () => {
+      await on();
+      const s = setup(site(() => ({ found: false })));
+      await s.receive("Registration number vule gechi");
+      expect(s.sent().join("")).toContain("জন্ম তারিখ");
+    });
+    it("understands Banglish: ber kore dew", async () => {
+      await on();
+      const s = setup(site(() => ({ found: false })));
+      await s.receive("Registration number ta ber kore dew");
+      expect(s.sent().join("")).toContain("জন্ম তারিখ");
+    });
     it("asking how to register is not mistaken for a forgotten number", async () => {
       await on();
       const s = setup(site(() => ({ found: false })));
