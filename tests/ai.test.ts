@@ -54,6 +54,15 @@ describe("toTurns", () => {
   });
 });
 
+describe("greeting rule", () => {
+  it("replies to a salam with ওয়ালাইকুম আসসালাম, but opens with আসসালামু আলাইকুম after hello/hi", () => {
+    const p = buildSystemPrompt([], undefined, {});
+    expect(p).toContain('উত্তরে "ওয়ালাইকুম আসসালাম" বলো');
+    expect(p).toContain('"ওয়ালাইকুম আসসালাম" বলবে না');
+    expect(p).toContain("আসসালামু আলাইকুম, জি বলুন");
+  });
+});
+
 describe("representative wording", () => {
   it("uses 'প্রতিনিধি', never 'কর্মী', and keeps catching handoffs written as answers", () => {
     const p = buildSystemPrompt([], undefined, {});
