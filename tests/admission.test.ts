@@ -5,6 +5,7 @@ import { encryptSecret } from "@/lib/crypto";
 import { ingestEvents } from "@/core/inbox/ingest";
 import { processNewInbound, type RunDeps } from "@/core/automation/run";
 import { getActiveAdmission, getAdmissionSettings, normalizeBaseUrl, parseStatus, saveAdmissionSettings, testAdmission } from "@/core/integrations/admission/client";
+import { parseBirthDate } from "@/core/integrations/admission/birthdate";
 import { ASK_ID, ASK_ID_IMAGE, ASK_MOBILE, NOT_MATCHED, composeReply, extractCredentials } from "@/core/integrations/admission/flow";
 import type { NormalizedMessage } from "@/channels/types";
 import { createTestDb } from "./helpers/test-db";
@@ -40,6 +41,33 @@ describe("extractCredentials", () => {
   });
   it("does not read a mobile out of a 12-digit ID", () => {
     expect(extractCredentials("010000000001").mobile).toBeNull();
+  });
+});
+
+describe("parseBirthDate", () => {
+  const D = new Date("2026-12-11T00:00:00Z");
+  const p = (x: string, o = {}) => parseBirthDate(x, o, D);
+  it("reads Bangla and English digits, separators and month names", () => {
+    expect(p("১২-০৫-২০১৪")).toBe("2014-05-12");
+    expect(p("12/5/2014")).toBe("2014-05-12");
+    expect(p("12.05.2014")).toBe("2014-05-12");
+    expect(p("2014-05-12")).toBe("2014-05-12");
+    expect(p("12 May 2014")).toBe("2014-05-12");
+    expect(p("১২ মে ২০১৪")).toBe("2014-05-12");
+    expect(p("জন্ম তারিখ ৫ই জুন, ২০১০")).toBe("2010-06-05");
+    expect(p("২০১৪ সালের ১২ মে")).toBe("2014-05-12");
+    expect(p("12th May, 2014")).toBe("2014-05-12");
+  });
+  it("tries month-first when day-first cannot be a date, and rejects nonsense", () => {
+    expect(p("05/13/2014")).toBe("2014-05-13");
+    expect(p("31/02/2014")).toBeNull();
+    expect(p("12/05/2035")).toBeNull();
+    expect(p("01711000001")).toBeNull();
+    expect(p("hello")).toBeNull();
+  });
+  it("a bare 8-digit date only when asked for", () => {
+    expect(p("12052014")).toBeNull();
+    expect(p("12052014", { bare8: true })).toBe("2014-05-12");
   });
 });
 
@@ -106,7 +134,7 @@ describe("bot flow", () => {
     channelType: "whatsapp", channelExternalId: "PNID", externalId: id, contactExternalId: "8801711111111", contactName: "Rahim",
     direction: "inbound", source: "api", type: "text", text, timestamp: new Date(ts),
   });
-  function setup(site: (body: { id: string; mobile: string }) => Response | Promise<Response> | Error) {
+  function setup(site: (body: { id: string; mobile: string; birth_date?: string; name?: string }) => Response | Promise<Response> | Error) {
     const send = vi.fn().mockImplementation(async () => ({ externalId: `bot-${Math.random()}` }));
     const calls: { id: string; mobile: string; auth: string | null }[] = [];
     vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
@@ -251,5 +279,87 @@ describe("bot flow", () => {
     const s = setup(() => ok({ found: true, kind: "alien" }));
     await s.receive("SRI-2284 01711000001");
     expect(s.sent().join("")).toContain("তথ্য আনতে পারছি না");
+  });
+
+  describe("forgotten registration number", () => {
+    const site = (found: (b: { mobile: string; birth_date?: string; name?: string }) => unknown) => (b: { id: string; mobile: string; birth_date?: string; name?: string }) => (b.birth_date ? ok(found(b)) : ok(APPLICANT));
+    it("asks for the birth date, finds the number from the number it writes from, and answers the status too", async () => {
+      await on();
+      const s = setup(site((b) => (b.mobile === "8801711111111" && b.birth_date === "2014-05-12" ? { found: true, registration_no: "SRI-2241" } : { found: false })));
+      await s.receive("রেজিস্ট্রেশন নাম্বার ভুলে গেছি");
+      expect(s.sent().join("")).toContain("জন্ম তারিখ");
+      expect(s.calls).toHaveLength(0);
+      await s.receive("১২/০৫/২০১৪");
+      expect(s.calls[0]).toMatchObject({ mobile: "8801711111111", birth_date: "2014-05-12" });
+      const out = s.sent().join(" ");
+      expect(out).toContain("আপনার রেজিস্ট্রেশন নম্বর SRI-2241");
+      expect(out).toContain("নিবন্ধন ফি বাকি");
+    });
+    it("uses the status the site sends in the same answer, in one call", async () => {
+      await on();
+      const s = setup((b) => (b.birth_date ? ok({ ...APPLICANT, registration_no: "SRI-2241" }) : ok({ found: false })));
+      await s.receive("রেজিস্ট্রেশন নম্বর ভুলে গেছি 01711000001 12-05-2014");
+      expect(s.calls).toHaveLength(1);
+      expect(s.sent().join(" ")).toContain("SRI-2241");
+      expect(s.sent().join(" ")).toContain("নিবন্ধন ফি বাকি");
+    });
+    it("takes mobile and birth date in one message and does not keep the date", async () => {
+      await on();
+      const s = setup(site(() => ({ found: true, registration_no: "SRI-77" })));
+      await s.receive("আমার রেজিস্ট্রেশন নম্বর ভুলে গেছি, মোবাইল 01733333333, জন্ম 5 June 2010");
+      expect(s.calls[0]).toMatchObject({ mobile: "01733333333", birth_date: "2010-06-05" });
+      const [c] = await t.db.select().from(schema.contacts);
+      expect(JSON.stringify(c.admissionSnapshot)).not.toContain("2010");
+    });
+    it("when the writing number does not match it asks for the mobile used, without counting a miss", async () => {
+      await on();
+      const s = setup(site((b) => (b.mobile === "01744444444" ? { found: true, registration_no: "SRI-5" } : { found: false })));
+      await s.receive("registration number forgot 12-05-2014");
+      expect(s.sent().join("")).toContain("যে মোবাইল নম্বর দিয়েছিলেন");
+      await s.receive("01744444444");
+      expect(s.sent().join("")).toContain("SRI-5");
+      expect(s.sent().join("")).not.toContain("তথ্য মেলেনি");
+    });
+    it("several matches: asks for the student's name, then answers", async () => {
+      await on();
+      const s = setup(site((b) => (b.name ? (b.name === "রাহিম" ? { found: true, registration_no: "SRI-9" } : { found: false }) : { found: true, multiple: true })));
+      await s.receive("রেজিস্ট্রেশন নম্বর ভুলে গেছি 01711000001 12-05-2014");
+      expect(s.sent().join("")).toContain("নামটা লিখুন");
+      await s.receive("রাহিম");
+      expect(s.calls.at(-2)).toMatchObject({ name: "রাহিম" });
+      expect(s.sent().join("")).toContain("SRI-9");
+    });
+    it("a wrong date three times hands over to a person", async () => {
+      await on();
+      const s = setup(site(() => ({ found: false })));
+      await s.receive("রেজিস্ট্রেশন নম্বর ভুলে গেছি 01711000001 12-05-2014");
+      await s.receive("01711000001 13-05-2014");
+      await s.receive("01711000001 14-05-2014");
+      const [conv] = await t.db.select().from(schema.conversations);
+      expect(conv.needsHuman).toBe(true);
+      expect(s.sent().join("")).toContain("প্রতিনিধি আপনার সাথে যোগাযোগ করবেন");
+    });
+    it("a forgotten student ID is not looked up: a person is flagged", async () => {
+      await on();
+      const s = setup(site(() => ({ found: false })));
+      await s.receive("আমার স্টুডেন্ট আইডি নম্বর ভুলে গেছি");
+      expect(s.calls).toHaveLength(0);
+      const [conv] = await t.db.select().from(schema.conversations);
+      expect(conv.needsHuman).toBe(true);
+      expect(s.sent().join("")).toContain("আইডি কার্ড");
+    });
+    it("asking how to register is not mistaken for a forgotten number", async () => {
+      await on();
+      const s = setup(site(() => ({ found: false })));
+      await s.receive("রেজিস্ট্রেশন কীভাবে করব?");
+      expect(s.calls).toHaveLength(0);
+      expect(s.sent()).toHaveLength(0);
+    });
+    it("site down: no guess, a person is flagged", async () => {
+      await on();
+      const s = setup(() => new Error("network"));
+      await s.receive("রেজিস্ট্রেশন নম্বর ভুলে গেছি 01711000001 12-05-2014");
+      expect(s.sent().join("")).toContain("তথ্য আনতে পারছি না");
+    });
   });
 });

@@ -156,6 +156,33 @@ export async function fetchAdmissionStatus(cfg: ActiveAdmission, id: string, mob
   return parsed;
 }
 
+export type FindRegistrationResult = { found: false } | { found: true; multiple: true } | { found: true; multiple?: false; registrationNo: string; /** The usual status object the site sends in the same answer, if it is well-formed. */ status: AdmissionStatus | null };
+
+export function parseFindRegistration(raw: unknown): FindRegistrationResult | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (o.found === false) return { found: false };
+  if (o.found !== true) return null;
+  if (o.multiple === true) return { found: true, multiple: true };
+  const no = typeof o.registration_no === "string" ? o.registration_no.trim().toUpperCase() : "";
+  return /^SRI-\d{1,8}$/.test(no) ? { found: true, registrationNo: no, status: parseStatus(raw) } : null;
+}
+
+/** "Forgot my registration number": the same /status call, with mobile + birth date instead of the ID. Mobile + birth date (YYYY-MM-DD), plus the student's name when several match. Throws like fetchAdmissionStatus. */
+export async function findRegistration(cfg: ActiveAdmission, input: { mobile: string; birthDate: string; name?: string }, fetchImpl: typeof fetch = fetch): Promise<FindRegistrationResult> {
+  const res = await fetchImpl(`${cfg.baseUrl}/api/crm/status`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ mobile: input.mobile, birth_date: input.birthDate, ...(input.name ? { name: input.name } : {}) }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`admission_http_${res.status}`);
+  const parsed = parseFindRegistration(await res.json());
+  if (!parsed) throw new Error("admission_bad_response");
+  return parsed;
+}
+
 /** Settings page "test": a harmless request that must come back as found:false (401/503 = key or site problem). */
 export async function testAdmission(db: Db, fetchImpl: typeof fetch = fetch): Promise<Result> {
   const cfg = await getActiveAdmission(db);

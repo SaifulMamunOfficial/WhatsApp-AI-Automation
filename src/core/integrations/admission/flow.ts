@@ -3,7 +3,10 @@ import * as schema from "@/db/schema";
 import type { Db } from "@/core/inbox/ingest";
 import { sendReply, type SendDeps, type SendReplyResult } from "@/core/inbox/send";
 import { publishInboxEvent } from "@/core/inbox/events";
-import { fetchAdmissionStatus, getActiveAdmission, type ActiveAdmission, type AdmissionStatus } from "./client";
+import { toAscii } from "./flow-text";
+import { parseBirthDate, withoutDates } from "./birthdate";
+import { FORGOT_ASK_DOB, FORGOT_ASK_MOBILE, FORGOT_ASK_NAME, FORGOT_BAD_DOB, FORGOT_NOT_MATCHED, FORGOT_STATES, FORGOT_STUDENT, forgotIntent } from "./forgot";
+import { fetchAdmissionStatus, findRegistration, getActiveAdmission, type ActiveAdmission, type AdmissionStatus } from "./client";
 
 // WhatsApp/Messenger support flow for admission-site lookups. Deterministic: the AI never sees
 // or writes these numbers. A customer proves who they are with a registration number / student ID
@@ -20,7 +23,7 @@ const PAYMENT_SMS = /trx\s*id|txn|transaction|ট্রানজেকশন|�
 const HISTORY = 8;
 
 const BN = "০১২৩৪৫৬৭৮৯";
-export const toAscii = (s: string) => s.replace(/[০-৯]/g, (d) => String(BN.indexOf(d)));
+export { toAscii };
 
 export interface Credentials {
   id: string | null;
@@ -104,15 +107,15 @@ async function lastBotText(db: Db, conversationId: string): Promise<string | nul
   return r?.body ?? null;
 }
 
-async function missCount(db: Db, conversationId: string): Promise<number> {
+async function missCount(db: Db, conversationId: string, notice: string = NOT_MATCHED): Promise<number> {
   const m = schema.messages;
-  const rows = await db.select({ id: m.id }).from(m).where(and(eq(m.conversationId, conversationId), eq(m.sentByBot, true), eq(m.body, NOT_MATCHED)));
+  const rows = await db.select({ id: m.id }).from(m).where(and(eq(m.conversationId, conversationId), eq(m.sentByBot, true), eq(m.body, notice)));
   return rows.length;
 }
 
 export type AdmissionOutcome =
   | { handled: false }
-  | { handled: true; kind: "ask_id" | "ask_mobile" | "found" | "not_matched" | "unavailable" | "too_many"; sent: SendReplyResult };
+  | { handled: true; kind: "ask_id" | "ask_mobile" | "found" | "not_matched" | "unavailable" | "too_many" | "forgot"; sent: SendReplyResult };
 
 export interface AdmissionDeps {
   send: SendDeps;
@@ -136,6 +139,100 @@ export async function runAdmissionFlow(
   const say = (text: string) => sendReply(db, deps.send, { conversationId: input.conversationId, text, sender: "bot" });
   const last = await lastBotText(db, input.conversationId);
 
+  const finish = async (id: string, mobile: string | null, prefix: string, known?: AdmissionStatus | null): Promise<AdmissionOutcome> => {
+    let status: AdmissionStatus | null = null;
+    const lookup = async (m: string) => {
+      try {
+        return await fetchAdmissionStatus(cfg, id, m, deps.fetchImpl);
+      } catch {
+        return "error" as const;
+      }
+    };
+    // No mobile typed: most people applied with the number they are writing from, so try that first
+    // (WhatsApp has verified it). The site still needs the ID and number to match; a miss here just
+    // means we ask for the mobile, and it does not count as a wrong attempt.
+    if (known) {
+      status = known;
+    } else if (!mobile) {
+      if (input.senderMobile) {
+        const r = await lookup(input.senderMobile);
+        if (r === "error") {
+          await deps.markNeedsHuman(input.conversationId);
+          return { handled: true, kind: "unavailable", sent: await say(prefix + UNAVAILABLE) };
+        }
+        if (r.found) status = r;
+      }
+      if (!status) return { handled: true, kind: "ask_mobile", sent: await say(`${prefix}${ASK_MOBILE}`) };
+    } else {
+      const r = await lookup(mobile);
+      if (r === "error") {
+        await deps.markNeedsHuman(input.conversationId);
+        return { handled: true, kind: "unavailable", sent: await say(prefix + UNAVAILABLE) };
+      }
+      status = r;
+    }
+    if (!status.found) {
+      if ((await missCount(db, input.conversationId)) + 1 >= MAX_MISSES) {
+        await deps.markNeedsHuman(input.conversationId);
+        return { handled: true, kind: "too_many", sent: await say(TOO_MANY) };
+      }
+      return { handled: true, kind: "not_matched", sent: await say(NOT_MATCHED) };
+    }
+    await db
+      .update(schema.contacts)
+      .set({ admissionKind: status.kind, admissionSnapshot: snapshotOf(status), admissionCheckedAt: new Date() })
+      .where(eq(schema.contacts.id, input.contactId));
+    publishInboxEvent({ type: "conversation", conversationId: input.conversationId });
+    return { handled: true, kind: "found", sent: await say(prefix + composeReply(status, cfg.baseUrl)) };
+  };
+
+  const forgot = async (intent: "registration" | "student" | null): Promise<AdmissionOutcome | null> => {
+    const text = input.text ?? "";
+    const reply = async (kind: "forgot" | "unavailable" | "too_many", body: string): Promise<AdmissionOutcome> => ({ handled: true, kind, sent: await say(body) });
+    if (intent === "student") {
+      if (last === FORGOT_STUDENT) return null;
+      await deps.markNeedsHuman(input.conversationId);
+      return reply("forgot", FORGOT_STUDENT);
+    }
+    const askingName = last === FORGOT_ASK_NAME;
+    const dobAnswer = last === FORGOT_ASK_DOB || last === FORGOT_BAD_DOB;
+    const curMobile = extractCredentials(withoutDates(text)).mobile;
+    const curDob = parseBirthDate(text, { bare8: dobAnswer });
+    const name = askingName && !/\d/.test(text) ? text.trim().replace(/\s+/g, " ").slice(0, 80) : "";
+    if (!intent && !curMobile && !curDob && !name) return last === FORGOT_ASK_DOB ? reply("forgot", FORGOT_BAD_DOB) : null;
+
+    let mobile = curMobile;
+    let dob = curDob;
+    for (const t of [text, ...(await recentInboundTexts(db, input.conversationId))]) {
+      mobile ??= extractCredentials(withoutDates(t)).mobile;
+      dob ??= parseBirthDate(t, { bare8: t === text && dobAnswer });
+      if (mobile && dob) break;
+    }
+    const useMobile = mobile ?? input.senderMobile ?? null;
+    if (!dob) return reply("forgot", useMobile ? FORGOT_ASK_DOB : FORGOT_ASK_MOBILE);
+    if (!useMobile) return reply("forgot", FORGOT_ASK_MOBILE);
+
+    let found;
+    try {
+      found = await findRegistration(cfg, { mobile: useMobile, birthDate: dob, ...(name ? { name } : {}) }, deps.fetchImpl);
+    } catch {
+      await deps.markNeedsHuman(input.conversationId);
+      return reply("unavailable", UNAVAILABLE);
+    }
+    if (found.found && !found.multiple) {
+      return finish(found.registrationNo, useMobile, `আপনার রেজিস্ট্রেশন নম্বর ${found.registrationNo}।
+`, found.status);
+    }
+    if (found.found && !name) return reply("forgot", FORGOT_ASK_NAME);
+    // Nothing for the number we are writing from: they probably applied with another one.
+    if (!mobile && !found.found) return reply("forgot", FORGOT_ASK_MOBILE);
+    if ((await missCount(db, input.conversationId, FORGOT_NOT_MATCHED)) + 1 >= MAX_MISSES) {
+      await deps.markNeedsHuman(input.conversationId);
+      return reply("too_many", TOO_MANY);
+    }
+    return reply("forgot", FORGOT_NOT_MATCHED);
+  };
+
   // A picture (usually a payment screenshot): the model cannot read it, but the site can answer
   // once we have the registration number. Asked once, then left alone.
   if (input.type === "image") {
@@ -143,6 +240,15 @@ export async function runAdmissionFlow(
     return { handled: true, kind: "ask_id", sent: await say(ASK_ID_IMAGE) };
   }
   const text = input.text ?? "";
+
+  // "I forgot my registration number": find it from mobile + birth date.
+  const hasId = !!extractCredentials(text).id;
+  const intent = hasId ? null : forgotIntent(text);
+  if (!hasId && (intent || (!!last && FORGOT_STATES.includes(last)))) {
+    const r = await forgot(intent);
+    if (r) return r;
+  }
+
   // Right after we asked for the number, a bare "2241" is that number.
   const askedForId = !!last && (last === ASK_ID || last === ASK_ID_IMAGE || last.includes("রেজিস্ট্রেশন নম্বর"));
   const now = extractCredentials(text, { bareNumber: askedForId });
@@ -165,50 +271,8 @@ export async function runAdmissionFlow(
   }
   if (!id) return { handled: false };
   // They gave only "2241": say what the full number is, so they know it for next time.
-  const prefix = now.completed ? `আপনার সম্পূর্ণ রেজিস্ট্রেশন নম্বর ${id}।
-` : "";
-  let status: AdmissionStatus | null = null;
-  const lookup = async (m: string) => {
-    try {
-      return await fetchAdmissionStatus(cfg, id!, m, deps.fetchImpl);
-    } catch {
-      return "error" as const;
-    }
-  };
-  // No mobile typed: most people applied with the number they are writing from, so try that first
-  // (WhatsApp has verified it). The site still needs the ID and number to match; a miss here just
-  // means we ask for the mobile, and it does not count as a wrong attempt.
-  if (!mobile) {
-    if (input.senderMobile) {
-      const r = await lookup(input.senderMobile);
-      if (r === "error") {
-        await deps.markNeedsHuman(input.conversationId);
-        return { handled: true, kind: "unavailable", sent: await say(UNAVAILABLE) };
-      }
-      if (r.found) status = r;
-    }
-    if (!status) return { handled: true, kind: "ask_mobile", sent: await say(`${prefix}${ASK_MOBILE}`) };
-  } else {
-    const r = await lookup(mobile);
-    if (r === "error") {
-      await deps.markNeedsHuman(input.conversationId);
-      return { handled: true, kind: "unavailable", sent: await say(UNAVAILABLE) };
-    }
-    status = r;
-  }
-  if (!status.found) {
-    if ((await missCount(db, input.conversationId)) + 1 >= MAX_MISSES) {
-      await deps.markNeedsHuman(input.conversationId);
-      return { handled: true, kind: "too_many", sent: await say(TOO_MANY) };
-    }
-    return { handled: true, kind: "not_matched", sent: await say(NOT_MATCHED) };
-  }
-  await db
-    .update(schema.contacts)
-    .set({ admissionKind: status.kind, admissionSnapshot: snapshotOf(status), admissionCheckedAt: new Date() })
-    .where(eq(schema.contacts.id, input.contactId));
-  publishInboxEvent({ type: "conversation", conversationId: input.conversationId });
-  return { handled: true, kind: "found", sent: await say(prefix + composeReply(status, cfg.baseUrl)) };
+  return finish(id, mobile, now.completed ? `আপনার সম্পূর্ণ রেজিস্ট্রেশন নম্বর ${id}।
+` : "");
 }
 
 /** What staff see: no ID or mobile, just the state. */
