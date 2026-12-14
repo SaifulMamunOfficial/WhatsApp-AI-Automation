@@ -50,11 +50,13 @@ export function ConnectMessenger({ appId, graphVersion, realAllowed }: { appId: 
         setUserToken(token);
         void listPagesAction(token).then((res) => {
           setBusy(false);
-          if (res.ok) setPages(res.pages);
-          else setNote({ kind: "error", text: t(res.error) });
+          if (!res.ok) setNote({ kind: "error", text: t(res.error) });
+          else if (res.pages.length === 0) setNote({ kind: "error", text: t("Facebook কোনো পেজ ফেরত দেয়নি। আবার লগইন করে অনুমতির ধাপে পেজ ও তার ব্যবসা (Business) বেছে নিন।") });
+          else setPages(res.pages);
         });
       },
-      { scope: "pages_show_list,pages_messaging,pages_manage_metadata" },
+      // business_management: without it /me/accounts can leave out Pages owned by a Business Portfolio.
+      { scope: "pages_show_list,pages_messaging,pages_manage_metadata,business_management" },
     );
   }
 

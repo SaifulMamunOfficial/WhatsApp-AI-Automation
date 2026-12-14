@@ -179,6 +179,8 @@ export const settings: Record<string, string> = {
   "সংযুক্ত হয়েছে: {name}। Bot বন্ধ আছে।": "Connected: {name}. The bot is off.",
   "Facebook দিয়ে পেজ বেছে নিন": "Choose a Page with Facebook",
   "এটা টেস্ট পেজ": "This is a test Page",
+  "Facebook কোনো পেজ ফেরত দেয়নি। আবার লগইন করে অনুমতির ধাপে পেজ ও তার ব্যবসা (Business) বেছে নিন।":
+    "Facebook returned no Pages. Log in again and, on the permission screens, select the Page and the business that owns it.",
   "(আসল পেজ সংযোগ বন্ধ আছে)": "(connecting real Pages is disabled)",
   "(মেসেজের অনুমতি নেই)": "(no messaging permission)",
   "সংযুক্ত করুন": "Connect",

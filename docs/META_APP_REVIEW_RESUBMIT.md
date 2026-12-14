@@ -2,6 +2,24 @@
 
 তারিখ: ২০২৬-১২-০৪। জমা দেওয়া হয়েছিল ২০২৬-১২-০৩ (সকাল ০৯:৩৪ GMT+6), ফলাফল ঠিক পরদিন।
 
+## ০. চূড়ান্ত রেকর্ডিং ক্রম (২০২৬-১২-১৪ তারিখে অ্যাপের UI মিলিয়ে দেখা)
+
+নিচের বিস্তারিত অংশের সাথে অমিল হলে এই অংশটাই ধরুন।
+
+**দিন ১ (প্রস্তুতি ও বীজ মেসেজ)**
+1. CRM: Automations → Bot ট্যাবে "Saimum Dawah" চ্যানেলের bot Off করে সেভ।
+2. পুরো পথ একবার চালিয়ে দেখুন: টেস্ট অ্যাকাউন্ট থেকে মেসেজ → ইনবক্সে আসে, CRM থেকে উত্তর → Messenger-এ পৌঁছায়।
+3. তারপর টেস্ট অ্যাকাউন্ট থেকে Page-কে একটা প্রশ্ন পাঠিয়ে **উত্তর না দিয়ে** রাখুন।
+4. Meta ড্যাশবোর্ডে Human Agent feature অ্যাড করুন (এখনো অ্যাড করা নেই)।
+
+**দিন ২ (২৫ ঘণ্টা পরে, ৭ দিনের মধ্যে) — এই ক্রমেই**
+1. **আগে ভিডিও ৩** (Human Agent)। অন্য ভিডিওর "Hello" আগে পাঠালে ২৪ ঘণ্টার window নতুন হয়ে যায়, নোটিস আর দেখা যায় না।
+2. তারপর Facebook → Settings → Business integrations থেকে "Saimum Support" সরান (নইলে অনুমতির dialog আসবে না), Facebook থেকে log out করুন।
+3. **ভিডিও ১**: বোতাম "Choose a Page with Facebook" → Facebook লগইন → অনুমতি → "This is a test Page" টিক → Connect → "Connected: Saimum Dawah. The bot is off." → অন্য ব্রাউজার/ফোন থেকে মেসেজ → ইনবক্সে আসা।
+4. **ভিডিও ২**: পাঠানো ও Messenger-এ পৌঁছানো (নিচের ছক)।
+
+**রেকর্ডে যা যেন না আসে:** ইনবক্সে আসল WhatsApp গ্রাহকের নাম/নম্বর (চ্যানেল ফিল্টার **Messenger** রাখুন), পাসওয়ার্ড, ইমেইল, Graph API Explorer-এর access token।
+
 ## ১. ফলাফল
 
 | Permission | ফল |
@@ -71,7 +89,7 @@
 > Saimum CRM is an internal shared inbox for our business's Facebook Page Messenger. An admin connects a Page through Facebook Login. We use pages_manage_metadata only to subscribe that Page to our webhook (POST /{page-id}/subscribed_apps with fields messages, message_echoes, messaging_postbacks), so that customer messages sent to the Page reach our inbox. The screencast shows the full login and permission grant, the Page being subscribed, and a message sent to the same Page arriving in our app. The app UI is in English.
 
 **pages_messaging:**
-> Our agents reply to customers who message our Facebook Page, from the CRM inbox. The screencast shows the connected Page, a customer message arriving, an agent sending a reply from the app UI (live), and the same reply appearing in the native Messenger client. We reply only within the 24-hour standard messaging window.
+> Our agents reply to customers who message our Facebook Page, from the CRM inbox. The screencast shows the connected Page, a customer message arriving, an agent sending a reply from the app UI (live), and the same reply appearing in the native Messenger client. We reply within the 24-hour standard messaging window; after it, only a human agent replies, using the human agent tag (requested separately).
 
 (দুটোতেই লিখুন যে অ্যাপ Facebook Login ব্যবহার করে, server-to-server বা system user token নয়, তাই login flow দৃশ্যমান।)
 
