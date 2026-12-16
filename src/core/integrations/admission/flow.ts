@@ -12,8 +12,8 @@ import { fetchAdmissionStatus, findRegistration, getActiveAdmission, type Active
 // or writes these numbers. A customer proves who they are with a registration number / student ID
 // AND the mobile number on the record; only then does the bot say anything personal.
 
-export const ASK_ID = "আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284), আমি দেখে জানাচ্ছি।";
-export const ASK_ID_IMAGE = "ছবিটি পেয়েছি। পেমেন্ট বা আবেদনের অবস্থা দেখতে আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284)।";
+export const ASK_ID = "আপনার নিজের রেজিস্ট্রেশন নম্বরটা লিখুন (SRI- দিয়ে শুরু)। নিয়মিত শিক্ষার্থী হলে ১২ ডিজিটের স্টুডেন্ট আইডি লিখুন, আমি দেখে জানাচ্ছি।";
+export const ASK_ID_IMAGE = "ছবিটি পেয়েছি। পেমেন্ট বা আবেদনের অবস্থা দেখতে আপনার নিজের রেজিস্ট্রেশন নম্বরটা লিখুন (SRI- দিয়ে শুরু)। নিয়মিত শিক্ষার্থী হলে ১২ ডিজিটের স্টুডেন্ট আইডি লিখুন।";
 export const ASK_MOBILE = "ধন্যবাদ। এবার আবেদন বা ভর্তির সময় যে মোবাইল নম্বর দিয়েছিলেন, সেটা লিখুন।";
 export const NOT_MATCHED = "তথ্য মেলেনি। রেজিস্ট্রেশন নম্বর/আইডি আর মোবাইল নম্বর আবার দেখে লিখুন।";
 export const UNAVAILABLE = "এই মুহূর্তে তথ্য আনতে পারছি না। আমাদের একজন প্রতিনিধি দেখে জানাবেন।";

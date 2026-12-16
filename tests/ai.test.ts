@@ -85,7 +85,7 @@ describe("buildSystemPrompt no trailing questions", () => {
 
 describe("buildSystemPrompt admission lookup", () => {
   it("tells the model to ask for the ID (not to invent a status) only when the site is connected", () => {
-    expect(buildSystemPrompt([], undefined, { admissionLookup: true })).toContain("আপনার রেজিস্ট্রেশন নম্বরটা লিখুন (যেমন SRI-2284)");
+    expect(buildSystemPrompt([], undefined, { admissionLookup: true })).toContain("আপনার নিজের রেজিস্ট্রেশন নম্বরটা লিখুন (SRI- দিয়ে শুরু)");
     expect(buildSystemPrompt([], undefined, {})).not.toContain("আবেদন/ভর্তির অবস্থা যাচাই");
   });
 });

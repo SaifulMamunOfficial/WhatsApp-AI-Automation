@@ -225,7 +225,7 @@ describe("bot flow", () => {
     const [conv] = await t.db.select().from(schema.conversations);
     expect(conv.needsHuman).toBe(false);
     await s.receive("TrxID 9A8B7C again");
-    expect(s.send.mock.calls.filter((c) => JSON.stringify(c).includes("রেজিস্ট্রেশন নম্বরটা লিখুন"))).toHaveLength(1);
+    expect(s.send.mock.calls.filter((c) => JSON.stringify(c).includes("রেজিস্ট্রেশন নম্বরটা লিখুন (SRI-"))).toHaveLength(1);
   });
 
   it("a payment screenshot gets one ask for the registration number", async () => {
