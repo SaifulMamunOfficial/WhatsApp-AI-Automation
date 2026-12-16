@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, CalendarOff, ClipboardList, KeyRound, Layers, LayoutDashboard, Megaphone, MessageSquare, MessageSquareText, Plug, UserCog, Users, Zap, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Bot, CalendarOff, ClipboardList, KeyRound, Layers, LayoutDashboard, Megaphone, MessageSquare, MessageSquareText, Plug, UserCog, Users, Zap, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/lib/i18n/client";
 import { cn } from "./ui";
 
@@ -33,6 +33,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/settings/holidays", label: "ছুটির দিন", icon: CalendarOff, adminOnly: true },
       { href: "/settings/quick-replies", label: "দ্রুত উত্তর", icon: MessageSquareText, adminOnly: true },
       { href: "/settings/knowledge", label: "জ্ঞানভান্ডার ও AI", icon: BookOpen, adminOnly: true },
+      { href: "/settings/bot-rules", label: "bot কীভাবে কাজ করে", icon: Bot, adminOnly: true },
       { href: "/settings/channels", label: "চ্যানেল", icon: Plug, adminOnly: true },
       { href: "/settings/team", label: "টিম", icon: UserCog, adminOnly: true },
       { href: "/settings/configuration", label: "কনফিগারেশন", icon: KeyRound, adminOnly: true },

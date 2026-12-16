@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { retrieveArticles, type Article } from "@/core/ai/retrieve";
 import { AiProviderError, aiProviderFromEnv, anthropicProvider, openaiProvider, type AiProvider } from "@/core/ai/providers";
-import { answerFromKnowledge, buildSystemPrompt, parseAiReply, toTurns } from "@/core/ai/answer";
+import { answerFromKnowledge, buildSystemPrompt, promptForReview, parseAiReply, toTurns } from "@/core/ai/answer";
 
 const art = (id: string, title: string, content: string): Article => ({ id, title, content });
 const KB = [
@@ -207,5 +207,14 @@ describe("providers", () => {
     expect(aiProviderFromEnv({ AI_PROVIDER: "openai", ANTHROPIC_API_KEY: "x" })).toBeNull();
     expect(aiProviderFromEnv({ ANTHROPIC_API_KEY: "x" })?.name).toBe("anthropic");
     expect(aiProviderFromEnv({ AI_PROVIDER: "openai", OPENAI_API_KEY: "x" })?.name).toBe("openai");
+  });
+});
+
+describe("promptForReview", () => {
+  it("shows the standing rules without the knowledge base section", () => {
+    const text = promptForReview("মরুঝড়", { admissionLookup: true });
+    expect(text).toContain("কঠোর নিয়ম");
+    expect(text).toContain("SRI- দিয়ে শুরু");
+    expect(text).not.toContain("(খালি)");
   });
 });

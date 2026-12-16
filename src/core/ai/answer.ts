@@ -45,6 +45,11 @@ function formatRules(channel?: ReplyChannel): string {
 ${marks}`;
 }
 
+/** The instructions the AI gets, without the knowledge base, for the admin's "how the bot works" page. */
+export function promptForReview(botName: string, opts: Parameters<typeof buildSystemPrompt>[2]): string {
+  return buildSystemPrompt([], botName, opts).split("\nজ্ঞানভান্ডার:\n")[0].trimEnd();
+}
+
 export function buildSystemPrompt(
   articles: Article[],
   botName?: string,
