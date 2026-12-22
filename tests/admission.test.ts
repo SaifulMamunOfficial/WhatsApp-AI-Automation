@@ -104,6 +104,8 @@ describe("composeReply", () => {
     expect(left).toContain("প্রাথমিক বাছাইয়ে আপনি নির্বাচিত হননি");
     expect(left).not.toContain("পেমেন্ট");
     expect(reply({ stage: "primary_selection", stage_label: "প্রাথমিক বাছাই" })).not.toContain("নির্বাচিত");
+    expect(reply({})).not.toContain("প্রিয়");
+    expect(reply({ name: "  *আব্দুল্লাহ*\nহাসান " }).split("\n")[0]).toBe("প্রিয় আব্দুল্লাহ হাসান,");
   });
 });
 

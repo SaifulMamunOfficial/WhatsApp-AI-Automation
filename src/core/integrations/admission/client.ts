@@ -31,8 +31,10 @@ export type AdmissionStatus =
       stageState: StageState;
       payment: { status: "paid" | "due"; amountDue: number; feeLabel: string | null };
       nextStep: string | null;
+      /** Name of the student, only when the site sends it (after the ID and mobile matched). */
+      name?: string;
     }
-  | { found: true; style: "dues"; kind: string; departments: string[]; dues: { months: number; amount: number; lateFee: number; monthsLabel: string | null } };
+  | { found: true; style: "dues"; kind: string; departments: string[]; dues: { months: number; amount: number; lateFee: number; monthsLabel: string | null }; name?: string };
 
 export interface AdmissionSettings {
   enabled: boolean;
@@ -126,17 +128,20 @@ export function parseStatus(raw: unknown): AdmissionStatus | null {
   if (o.found !== true) return null;
   const kind = str(o.kind);
   if (!kind || !/^[a-z_]{3,40}$/.test(kind)) return null;
+  // One line of plain text: the name goes into a chat message.
+  const person = str(o.name)?.replace(/[\s*_~\x60]+/g, " ").trim().slice(0, 80);
+  const named = person ? { name: person } : {};
   if (o.payment && typeof o.payment === "object") {
     const p = o.payment as Record<string, unknown>;
     const state = o.stage_state;
     if ((p.status !== "paid" && p.status !== "due") || (state !== "pending" && state !== "completed" && state !== "rejected")) return null;
     const stageLabel = str(o.stage_label);
     if (!stageLabel) return null;
-    return { found: true, style: "payment", kind, departments: strList(o.departments), stage: str(o.stage) ?? "", stageLabel, stageState: state, payment: { status: p.status, amountDue: num(p.amount_due), feeLabel: str(p.fee_label) }, nextStep: str(o.next_step) };
+    return { found: true, style: "payment", kind, departments: strList(o.departments), stage: str(o.stage) ?? "", stageLabel, stageState: state, payment: { status: p.status, amountDue: num(p.amount_due), feeLabel: str(p.fee_label) }, nextStep: str(o.next_step), ...named };
   }
   if (o.dues && typeof o.dues === "object") {
     const d = o.dues as Record<string, unknown>;
-    return { found: true, style: "dues", kind, departments: strList(o.departments), dues: { months: num(d.months), amount: num(d.amount), lateFee: num(d.late_fee), monthsLabel: str(d.months_label) } };
+    return { found: true, style: "dues", kind, departments: strList(o.departments), dues: { months: num(d.months), amount: num(d.amount), lateFee: num(d.late_fee), monthsLabel: str(d.months_label) }, ...named };
   }
   return null;
 }

@@ -66,6 +66,7 @@ const toBn = (n: number) => String(n).replace(/\d/g, (d) => BN[Number(d)]);
 /** The customer-facing answer for a verified lookup (short, fixed wording). */
 export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseUrl: string): string {
   const links = siteLinks(baseUrl);
+  const greeting = s.name ? [`প্রিয় ${s.name},`] : [];
   // Short facts as bullets, then one blank line, then what to do. Icons only where they carry meaning.
   const facts: string[] = [];
   const after: string[] = [];
@@ -74,7 +75,7 @@ export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseU
     // Not selected: say so plainly, and never ask for a payment or point at a next step.
     if (s.stageState === "rejected") {
       const round = s.stage === "primary_selection" ? "প্রাথমিক বাছাইয়ে" : `"${s.stageLabel}" ধাপে`;
-      return [`দুঃখিত, এবার ${round} আপনি নির্বাচিত হননি। ইনশাআল্লাহ আগামী সেশনে আবার চেষ্টা করবেন।`, facts.join("\n")].filter(Boolean).join("\n\n");
+      return [...greeting, `দুঃখিত, এবার ${round} আপনি নির্বাচিত হননি। ইনশাআল্লাহ আগামী সেশনে আবার চেষ্টা করবেন।`, facts.join("\n")].filter(Boolean).join("\n\n");
     }
     const state = s.stageState === "completed" ? " (সম্পন্ন)" : "";
     facts.push(`• ধাপ: ${s.stageLabel}${state}`);
@@ -98,7 +99,7 @@ export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseU
   }
   // The site moves an applicant to "workshop" only when the primary selection picked them.
   const selected = s.style === "payment" && s.stage === "workshop" ? ["আলহামদুলিল্লাহ, প্রাথমিক বাছাইয়ে আপনি নির্বাচিত হয়েছেন।"] : [];
-  return [...selected, facts.join("\n"), ...after].join("\n\n");
+  return [...greeting, ...selected, facts.join("\n"), ...after].join("\n\n");
 }
 
 async function recentInboundTexts(db: Db, conversationId: string): Promise<string[]> {
