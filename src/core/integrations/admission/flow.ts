@@ -71,7 +71,12 @@ export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseU
   const after: string[] = [];
   if (s.style === "payment") {
     if (s.departments.length) facts.push(`• আপনি যে বিষয়ে আগ্রহী: ${s.departments.join(", ")}`);
-    const state = s.stageState === "rejected" ? " (অগ্রসর হননি)" : s.stageState === "completed" ? " (সম্পন্ন)" : "";
+    // Not selected: say so plainly, and never ask for a payment or point at a next step.
+    if (s.stageState === "rejected") {
+      const round = s.stage === "primary_selection" ? "প্রাথমিক বাছাইয়ে" : `"${s.stageLabel}" ধাপে`;
+      return [`দুঃখিত, এবার ${round} আপনি নির্বাচিত হননি। ইনশাআল্লাহ আগামী সেশনে আবার চেষ্টা করবেন।`, facts.join("\n")].filter(Boolean).join("\n\n");
+    }
+    const state = s.stageState === "completed" ? " (সম্পন্ন)" : "";
     facts.push(`• ধাপ: ${s.stageLabel}${state}`);
     if (s.payment.status === "due") {
       facts.push(`• ${s.payment.feeLabel ?? "ফি"} বাকি: ${taka(s.payment.amountDue)}`);
@@ -91,7 +96,9 @@ export function composeReply(s: Extract<AdmissionStatus, { found: true }>, baseU
       after.push(`👉 ফি দিতে স্টুডেন্ট পোর্টালে লগইন করুন: ${links.portal}`);
     }
   }
-  return [facts.join("\n"), ...after].join("\n\n");
+  // The site moves an applicant to "workshop" only when the primary selection picked them.
+  const selected = s.style === "payment" && s.stage === "workshop" ? ["আলহামদুলিল্লাহ, প্রাথমিক বাছাইয়ে আপনি নির্বাচিত হয়েছেন।"] : [];
+  return [...selected, facts.join("\n"), ...after].join("\n\n");
 }
 
 async function recentInboundTexts(db: Db, conversationId: string): Promise<string[]> {

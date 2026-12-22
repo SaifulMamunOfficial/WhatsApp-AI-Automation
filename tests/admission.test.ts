@@ -93,6 +93,18 @@ describe("composeReply", () => {
     expect(s).toContain("দেরি-ফি ৫০ টাকা");
     expect(s).toContain("https://academy.saimum.org/student-profile");
   });
+
+  it("says who was selected in the primary selection, and who was not", () => {
+    const reply = (over: Record<string, unknown>) => composeReply(parseStatus({ ...APPLICANT, ...over }) as never, "https://academy.saimum.org");
+    const picked = reply({ stage: "workshop", stage_label: "ওয়ার্কশপ", payment: { status: "due", amount_due: 3000, fee_label: "প্রশিক্ষণ ফি" } });
+    expect(picked).toContain("আপনি নির্বাচিত হয়েছেন");
+    expect(picked).toContain("প্রশিক্ষণ ফি বাকি: ৩০০০ টাকা");
+    expect(picked).toContain("পেমেন্ট করুন");
+    const left = reply({ stage: "primary_selection", stage_label: "প্রাথমিক বাছাই", stage_state: "rejected" });
+    expect(left).toContain("প্রাথমিক বাছাইয়ে আপনি নির্বাচিত হননি");
+    expect(left).not.toContain("পেমেন্ট");
+    expect(reply({ stage: "primary_selection", stage_label: "প্রাথমিক বাছাই" })).not.toContain("নির্বাচিত");
+  });
 });
 
 describe("settings", () => {
